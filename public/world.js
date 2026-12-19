@@ -1,0 +1,887 @@
+import * as T from 'three'
+import { RoundedBoxGeometry } from './rounded.js'
+import { zones } from './rules.js'
+const X = (n) => (n - 400) / 20,
+  Z = (n) => (n - 274) / 20
+const dark = 0x203050,
+  cream = 0xfff7e5,
+  gold = 0xffb117,
+  red = 0xfa3843,
+  blue = 0x2886b8
+const base = new T.MeshLambertMaterial({ vertexColors: true })
+let lite = false
+const geos = new Map()
+function geom(key, make) {
+  if (!geos.has(key)) geos.set(key, make())
+  return geos.get(key)
+}
+// Bake local transforms into one vertex-coloured mesh per articulated part.
+function part(parent, x = 0, y = 0, z = 0) {
+  const g = new T.Group()
+  parent.add(g)
+  g.position.set(x, y, z)
+  const shapes = []
+  function add(geo, color, x, y, z, w = 1, h = 1, d = 1) {
+    const node = new T.Object3D()
+    node.position.set(x, y, z)
+    node.scale.set(w, h, d)
+    shapes.push({ geo, node, color: new T.Color(color) })
+    return node.rotation
+  }
+  function box(color, x, y, z, w, h, d, r = 0) {
+    if (lite) r = 0
+    if (r)
+      return add(
+        geom([w, h, d, r].join(), () => new RoundedBoxGeometry(w, h, d, 2, r)),
+        color,
+        x,
+        y,
+        z,
+      )
+    return add(
+      geom('box', () => new T.BoxGeometry()),
+      color,
+      x,
+      y,
+      z,
+      w,
+      h,
+      d,
+    )
+  }
+  function ball(color, x, y, z, w, h = w, d = w, detail = 10) {
+    if (lite) detail = Math.max(6, Math.round(detail * 0.46))
+    return add(
+      geom(
+        'ball' + detail,
+        () => new T.SphereGeometry(1, detail, Math.ceil(detail * 0.65)),
+      ),
+      color,
+      x,
+      y,
+      z,
+      w,
+      h,
+      d,
+    )
+  }
+  function cyl(color, x, y, z, r, h, ratio = 1, n = 16) {
+    if (lite) n = Math.min(n, 9)
+    return add(
+      geom('c' + ratio + '-' + n, () => new T.CylinderGeometry(ratio, 1, 1, n)),
+      color,
+      x,
+      y,
+      z,
+      r,
+      h,
+      r,
+    )
+  }
+  function bake() {
+    const pos = [],
+      normal = [],
+      rgb = [],
+      idx = [],
+      v = new T.Vector3(),
+      mat = new T.Matrix3()
+    for (const { geo, node, color } of shapes) {
+      const offset = pos.length / 3
+      node.updateMatrix()
+      mat.getNormalMatrix(node.matrix)
+      const { position, normal: n } = geo.attributes
+      for (let i = 0; i < position.count; i++) {
+        v.fromBufferAttribute(position, i).applyMatrix4(node.matrix)
+        pos.push(v.x, v.y, v.z)
+        v.fromBufferAttribute(n, i).applyMatrix3(mat).normalize()
+        normal.push(v.x, v.y, v.z)
+        rgb.push(color.r, color.g, color.b)
+      }
+      if (geo.index) for (const i of geo.index.array) idx.push(offset + i)
+      else for (let i = 0; i < position.count; i++) idx.push(offset + i)
+    }
+    const geo = new T.BufferGeometry()
+    for (const [name, array] of [
+      ['position', pos],
+      ['normal', normal],
+      ['color', rgb],
+    ])
+      geo.setAttribute(name, new T.Float32BufferAttribute(array, 3))
+    geo.setIndex(idx)
+    const mesh = new T.Mesh(geo, base)
+    mesh.receiveShadow = mesh.castShadow = true
+    g.add(mesh)
+    shapes.length = 0
+    return g
+  }
+  return { g, box, ball, cyl, bake }
+}
+const tex = document.createElement('canvas')
+tex.width = tex.height = 64
+const brush = tex.getContext('2d'),
+  grad = brush.createRadialGradient(32, 32, 0, 32, 32, 32)
+grad.addColorStop(0, '#241640b0')
+grad.addColorStop(0.55, '#24164062')
+grad.addColorStop(1, '#24164000')
+brush.fillStyle = grad
+brush.fillRect(0, 0, 64, 64)
+const blob = new T.Mesh(
+  new T.PlaneGeometry(1.9, 1.28),
+  new T.MeshBasicMaterial({
+    map: new T.CanvasTexture(tex),
+    transparent: true,
+    depthWrite: false,
+  }),
+)
+blob.rotation.x = -Math.PI / 2
+blob.position.y = 0.023
+function robot(detective) {
+  const root = new T.Group(),
+    suit = detective ? red : gold,
+    trim = detective ? 0xbc2037 : 0xf37c11
+  root.add(blob.clone())
+  const body = part(root)
+  const { box, ball, cyl } = body
+  ball(suit, 0, 0.83, 0, 0.54, 0.62, 0.44, 18)
+  cyl(trim, 0, 0.55, 0, 0.458, 0.12, 1.04)
+  cyl(dark, 0, 1.17, 0, 0.49, 0.2)
+  cyl(cream, 0, 1.22, 0, 0.53, 0.1)
+  box(trim, 0, 0.88, -0.388, 0.71, 0.82, 0.34, 0.16)
+  box(suit, 0, 0.88, -0.48, 0.64, 0.69, 0.31, 0.12)
+  box(dark, 0, 0.94, -0.646, 0.44, 0.29, 0.05, 0.024)
+  for (let k = -1; k <= 1; k++)
+    box(0x72ffec, k * 0.12, 0.94, -0.679, 0.073, 0.16, 0.025)
+  box(cream, 0, 0.67, -0.635, 0.31, 0.04, 0.036)
+  box(dark, 0, 0.86, 0.423, 0.4, 0.27, 0.07, 0.03)
+  box(0x6dfadd, 0, 0.87, 0.467, 0.28, 0.09, 0.02)
+  ball(suit, 0, 1.68, 0, 0.79, 0.68, 0.675, 24)
+  ball(trim, 0, 1.63, 0.295, 0.737, 0.556, 0.466, 22)
+  ball(cream, 0, 1.64, 0.36, 0.718, 0.526, 0.469, 28)
+  ball(0x152640, 0, 1.64, 0.405, 0.659, 0.467, 0.465, 28)
+  for (const s of [-1, 1]) {
+    ball(0x89ffff, 0.236 * s, 1.66, 0.828, 0.069, 0.15, 0.037, 16)
+    ball(cream, 0.236 * s, 1.716, 0.86, 0.046, 0.06, 0.018)
+    cyl(trim, s * 0.734, 1.63, 0, 0.221, 0.136).z = Math.PI / 2
+    cyl(cream, s * 0.802, 1.63, 0, 0.154, 0.05).z = Math.PI / 2
+    box(trim, s * 0.205, 1.65, -0.643, 0.31, 0.06, 0.036, 0.014)
+  }
+  ball(0x869db9, -0.34, 1.91, 0.643, 0.111, 0.035, 0.028).z = 0.45
+  ball(0x869db9, -0.471, 1.835, 0.627, 0.032, 0.03, 0.026)
+  if (detective) {
+    cyl(dark, 0, 2.127, 0.06, 0.62, 0.115)
+    ball(red, 0, 2.16, 0, 0.59, 0.27, 0.58, 20)
+    ball(dark, 0, 2.109, 0.616, 0.585, 0.06, 0.332, 20)
+    cyl(gold, 0, 2.29, 0.506, 0.133, 0.061, 1, 6).x = Math.PI / 2
+  }
+  for (const s of [-1, 1]) {
+    const ear = part(body.g, s * 0.322, 2.16, -0.08)
+    ear.ball(suit, 0, 0.29, 0, 0.155, 0.474, 0.137, 16)
+    ear.ball(
+      detective ? 0xff9986 : 0xffe899,
+      0,
+      0.345,
+      0.095,
+      0.095,
+      0.316,
+      0.071,
+    )
+    ear.bake()
+    const arm = part(body.g, s * 0.476, 1.041, 0)
+    arm.ball(suit, 0, -0.203, 0, 0.175, 0.328, 0.19, 14)
+    arm.cyl(trim, 0, -0.387, 0, 0.18, 0.097)
+    arm.ball(dark, 0, -0.543, 0.032, 0.185, 0.213, 0.195, 14)
+    arm.ball(dark, -s * 0.12, -0.5, 0.114, 0.092)
+    if (detective && s === -1) {
+      arm.cyl(0x5f423c, 0, -0.63, 0, 0.065, 0.76)
+      arm.cyl(gold, 0, -0.914, 0, 0.083, 0.158)
+      arm.box(cream, 0, -0.887, 0, 0.145, 0.054, 0.148)
+      arm.cyl(gold, 0, -1.135, -0.171, 0.056, 0.51).x = 0.754
+      const ring = geom('ring', () => new T.TorusGeometry(0.342, 0.057, 9, 32))
+      const lens = new T.Mesh(ring, new T.MeshStandardMaterial({ color: gold }))
+      lens.position.y = -1.317
+      lens.rotation.x = Math.PI / 2
+      arm.g.add(lens)
+      const glass = new T.Mesh(
+        new T.CircleGeometry(0.31, 32),
+        new T.MeshBasicMaterial({
+          color: 0x63dffe,
+          transparent: true,
+          opacity: 0.4,
+          side: T.DoubleSide,
+        }),
+      )
+      glass.position.copy(lens.position)
+      glass.rotation.x = Math.PI / 2
+      arm.g.add(glass)
+    }
+    arm.bake()
+    const leg = part(body.g, s * 0.25, 0.516, 0)
+    leg.cyl(trim, 0, -0.148, 0, 0.178, 0.32)
+    leg.box(dark, 0, -0.355, 0.068, 0.416, 0.323, 0.55, 0.128)
+    leg.box(0x394462, 0, -0.45, 0.07, 0.426, 0.124, 0.552, 0.056)
+    leg.bake()
+  }
+  body.bake()
+  return root
+}
+function pose(model, t, move, hero = false, elapsed = 0) {
+  const progress = T.MathUtils.clamp(elapsed / 2.25, 0, 1)
+  const ease = T.MathUtils.smoothstep(
+    Math.min(progress, 1 - progress),
+    0,
+    0.115,
+  )
+  const body = model.children[1],
+    phase = t * 10,
+    step = move === 'walk' ? Math.sin(phase) : 0
+  body.position.y =
+    0.027 * Math.sin(t * 2.6) +
+    0.064 * Math.abs(step) +
+    (move === 'hop' ? 0.68 * Math.sin(3 * Math.PI * progress) ** 2 : 0)
+  body.rotation.y =
+    move === 'spin' ? T.MathUtils.smoothstep(progress, 0, 1) * Math.PI * 2 : 0
+  body.rotation.z =
+    move === 'plane' ? 0.24 * Math.sin(t * 4) * ease : hero ? -0.095 : 0
+  for (let i = 0; i < 2; i++) {
+    const s = i ? 1 : -1,
+      [ear, arm, leg] = body.children.slice(i * 3, i * 3 + 3)
+    ear.rotation.z =
+      -s *
+      (0.245 +
+        (move === 'ears'
+          ? (0.66 + 0.63 * Math.sin(phase)) * ease
+          : 0.065 * Math.sin(t * 3)))
+    arm.rotation.z =
+      s *
+      (move === 'wave'
+        ? 2.53 + 0.34 * Math.sin(phase)
+        : move === 'plane' || move === 'spin'
+          ? 1.55
+          : move === 'hop'
+            ? 1.13
+            : 0.23)
+    if (!hero && move && move !== 'walk')
+      arm.rotation.z = T.MathUtils.lerp(s * 0.23, arm.rotation.z, ease)
+    arm.rotation.x = s * step * 0.66
+    if (!i && arm.children.length > 1) {
+      arm.rotation.x = hero
+        ? -2.06 + 0.04 * Math.sin(t * 2)
+        : -1.45 + step * 0.17
+      arm.rotation.z = hero ? -0.37 : -0.62
+    }
+    leg.rotation.x = -s * step * 0.67 + (hero ? s * 0.22 : 0)
+  }
+}
+function town(scene) {
+  const p = part(scene),
+    { box, ball, cyl } = p
+  let seed = 5
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  box(0x9bcf67, 0, -0.23, 0, 120, 0.4, 120)
+  box(0xd9b593, 0, -0.11, 0, 40, 0.18, 23.5)
+  for (let i = -10; i < 10; i++)
+    for (let j = -6; j < 6; j++) {
+      box(
+        [0xffe5be, 0xffebce, 0xffe7c3, 0xfde1bb][Math.floor(rnd() * 4)],
+        2 * i + 1,
+        -0.061,
+        2 * j + 1,
+        1.978,
+        0.12,
+        1.978,
+      )
+    }
+  const palette = [0xf0614c, 0x3cbdb1, 0xffac32, 0x527fd6, 0xfa708a]
+  for (const [ix, iz, r] of zones) {
+    const x = X(ix),
+      z = Z(iz),
+      size = r / 20
+    cyl(0xb07761, x, 0.26, z, size, 0.55, 1, 24)
+    cyl(cream, x, 0.51, z, size + 0.08, 0.21, 1, 24)
+    if (ix === 400) {
+      cyl(0x39caff, x, 0.636, z, 2.27, 0.1, 1, 36)
+      cyl(cream, x, 1, z, 0.62, 1.5, 0.65)
+      cyl(0xffb731, x, 1.58, z, 0.53, 0.3, 2.4)
+      cyl(0x36dbf7, x, 1.75, z, 1.2, 0.12)
+      cyl(0x64dafa, x, 2.14, z, 0.21, 0.78, 0.8)
+      ball(gold, x, 2.68, z, 0.52)
+      for (let i = 0; i < 12; i++)
+        for (let j = 0; j < 8; j++) {
+          let a = (i * Math.PI) / 6,
+            l = 1.16 + j * 0.117
+          ball(
+            0x69efff,
+            x + Math.cos(a) * l,
+            1.76 + 0.22 * j - 0.052 * j * j,
+            z + Math.sin(a) * l,
+            0.066,
+            0.101,
+            0.069,
+            6,
+          )
+        }
+    } else {
+      cyl(0x4ea249, x, 0.73, z, 1.58, 0.4)
+      for (let i = 0; i < 16; i++) {
+        let a = i * 2.4,
+          dx = x + Math.cos(a) * Math.sqrt(i) * 0.3,
+          dz = z + Math.sin(a) * Math.sqrt(i) * 0.3
+        ball(i % 2 ? 0x85cf40 : 0x52b749, dx, 1, dz, 0.47, 0.39, 0.45, 7)
+        ball(i % 3 ? 0xff8260 : cream, dx, 1.38, dz, 0.148, 0.17, 0.15, 7)
+      }
+    }
+  }
+  function tree(p, x, z, h) {
+    p.cyl(0x94524a, x, h * 0.31, z, 0.22, h * 0.62)
+    for (let i = 0; i < 3; i++)
+      p.cyl(
+        [0x208772, 0x4ab570, 0x89ce52][i],
+        x,
+        h * (0.51 + i * 0.2),
+        z,
+        h * (0.32 - i * 0.055),
+        h * 0.52,
+        0.035,
+        9,
+      )
+  }
+  for (let side = 0; side < 4; side++) {
+    const q = part(scene)
+    q.g.rotation.y = (side * Math.PI) / 2
+    const width = side % 2 ? 12 : 21,
+      edge = side % 2 ? 20 : 12
+    q.box(0xffcf7a, 0, 0.17, -edge, width * 2, 0.34, 0.43)
+    for (let x = -width; x <= width; x += 3) {
+      q.cyl(0x9c5d42, x, 0.58, -edge, 0.128, 1.16)
+      q.ball(gold, x, 1.19, -edge, 0.173)
+      q.box(cream, x + 1.5, 0.74, -edge, 3, 0.145, 0.17)
+      tree(q, x, -edge - 7.8 - rnd(), 2 + rnd() * 3)
+    }
+    for (let i = -4; i <= 4; i++) {
+      const x = i * 6.3,
+        z = -edge - 11 - rnd() * 3,
+        height = 4 + rnd() * 4,
+        roof = palette[(i + 4 + side) % 5]
+      q.box(
+        [0xffd599, 0xfff2d4, 0xffb7a2][(i + 4) % 3],
+        x,
+        height / 2,
+        z,
+        5.9,
+        height,
+        5.4,
+      )
+      q.box(cream, x, height - 0.23, z, 6.17, 0.34, 5.7)
+      q.cyl(roof, x, height + 1.2, z, 4.53, 2.7, 0.13, 4).y = Math.PI / 4
+      for (let j of [-1, 0, 1]) {
+        q.box(cream, x + j * 1.63, height - 1.68, z + 2.75, 1.24, 1.83, 0.22)
+        q.box(0x3b7091, x + j * 1.63, height - 1.68, z + 2.88, 0.975, 1.5, 0.1)
+        q.box(cream, x + j * 1.63, height - 1.68, z + 2.951, 0.08, 1.5, 0.1)
+      }
+      for (let j = -4; j <= 4; j++) {
+        q.box(
+          j % 2 ? cream : roof,
+          x + j * 0.64,
+          2.71,
+          z + 3.21,
+          0.64,
+          0.13,
+          1.47,
+        ).x = 0.28
+        q.box(
+          j % 2 ? cream : roof,
+          x + j * 0.64,
+          2.33,
+          z + 3.92,
+          0.64,
+          0.49,
+          0.12,
+        )
+      }
+      q.box(0x654351, x, 1.2, z + 2.73, 1.57, 2.4, 0.15)
+    }
+    for (let i = -1; i <= 1; i += 2) {
+      let x = i * (width - 4),
+        z = -edge - 7.4
+      q.cyl(0x334964, x, 2.4, z, 0.082, 4.8)
+      q.cyl(0x334964, x, 0.42, z, 0.209, 0.84, 0.67)
+      q.ball(0xfffcbe, x, 4.91, z, 0.37)
+      q.cyl(0x334964, x, 5.28, z, 0.45, 0.45, 0.05)
+    }
+    for (let j = 0; j < 31; j++) {
+      const f = j / 30,
+        x = (2 * f - 1) * (width - 4),
+        y = 4.6 - 1.46 * Math.sin(Math.PI * f)
+      q.box(
+        0x664446,
+        x,
+        y,
+        -edge - 7.4,
+        (width - 4) / 15 + 0.05,
+        0.033,
+        0.036,
+      ).z = -0.16 * Math.cos(Math.PI * f)
+      if (j % 2)
+        q.cyl(
+          palette[(j + side) % 5],
+          x,
+          y - 0.37,
+          -edge - 7.4,
+          0.014,
+          0.68,
+          29,
+          4,
+        ).y = 0.78
+    }
+    q.bake()
+  }
+  // A bell tower is a landmark for finding north.
+  const tx = 6,
+    tz = -22
+  box(0xffce7a, tx, 5.4, tz, 4, 10.8, 4)
+  for (const y of [7.1, 10.6]) box(cream, tx, y, tz, 4.46, 0.42, 4.46)
+  cyl(0x218caa, tx, 12.88, tz, 3.38, 4.25, 0.08, 4).y = 0.785
+  ball(gold, tx, 15.2, tz, 0.35)
+  cyl(dark, tx, 8.87, tz + 2.12, 1.44, 0.26, 1, 32).x = Math.PI / 2
+  cyl(cream, tx, 8.87, tz + 2.27, 1.27, 0.14, 1, 32).x = Math.PI / 2
+  box(dark, tx - 0.21, 9.12, tz + 2.37, 0.126, 0.74, 0.08).z = 0.69
+  box(dark, tx + 0.39, 9.17, tz + 2.37, 0.126, 1.1, 0.08).z = -0.95
+  for (let j = 0; j < 42; j++) {
+    const a = j * 2.4,
+      x = Math.sin(a) * 48,
+      z = Math.cos(a) * 48,
+      h = 6 + rnd() * 10
+    cyl(0x7ed8b5, x, 0, z, 13, h * 2, 0.06, 8)
+    if (j % 3 === 0)
+      for (let k = 0; k < 4; k++)
+        ball(0xffffff, x + k * 2, h + 3 + Math.sin(k) * 1.8, z, 3, 2.4, 3, 8)
+  }
+  for (const [x, y, z] of [
+    [-9, 8, -15],
+    [13, 12, -18],
+    [-17, 12, 9],
+  ]) {
+    ball(red, x, y, z, 1.27, 1.68, 1.27, 16)
+    for (let j = 0; j < 6; j++)
+      ball(
+        j % 2 ? gold : cream,
+        x + 0.53 * Math.sin(j * 1.047),
+        y,
+        z + 0.53 * Math.cos(j * 1.047),
+        0.828,
+        1.64,
+        0.828,
+        12,
+      )
+    cyl(0x9c5d42, x, y - 2, z, 0.4, 0.59, 1.18)
+  }
+  p.bake()
+}
+export function createWorld(canvas, send) {
+  const gl = canvas.getContext('webgl2', { antialias: true, alpha: true })
+  if (!gl) throw Error('WebGL2 unavailable')
+  const ext = gl.getExtension('WEBGL_debug_renderer_info')
+  const software =
+    ext &&
+    /SwiftShader|llvmpipe/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
+  const renderer = new T.WebGLRenderer({ canvas, context: gl, alpha: true })
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = software ? T.BasicShadowMap : T.PCFSoftShadowMap
+  const scene = new T.Scene(),
+    camera = new T.PerspectiveCamera(42, 1, 0.08, 105)
+  scene.fog = new T.FogExp2(0xbceaff, 0.024)
+  scene.add(new T.HemisphereLight(0xfffaff, 0xffdfec, 1.63))
+  const sun = new T.DirectionalLight(0xfff6df, 2.15)
+  sun.position.set(-16, 26, 13)
+  sun.castShadow = true
+  Object.assign(sun.shadow.camera, {
+    left: -27,
+    right: 27,
+    top: 20,
+    bottom: -20,
+    near: 0.5,
+    far: 75,
+  })
+  sun.shadow.mapSize.setScalar(software ? 768 : 1536)
+  sun.shadow.bias = -0.00035
+  sun.shadow.normalBias = 0.025
+  scene.add(sun)
+  town(scene)
+  // The town and plaza cast static shadows. Characters use contact shadows.
+  renderer.shadowMap.autoUpdate = false
+  renderer.shadowMap.needsUpdate = true
+  const detective = robot(true),
+    bot = robot(false),
+    models = new Map()
+  lite = true
+  const pawn = robot(false)
+  lite = false
+  function model(id) {
+    if (!models.has(id)) {
+      const obj = (id === -1 ? detective : active ? pawn : bot).clone()
+      obj.traverse((o) => (o.castShadow = false))
+      scene.add(obj)
+      models.set(id, obj)
+    }
+    return models.get(id)
+  }
+  const root = new T.Group()
+  scene.add(root)
+  const item = part(root)
+  item.cyl(0xff731f, 0, 0, 0, 0.032, 0.79, 8, 9)
+  for (const i of [-1, 0, 1])
+    item.ball(0x53cb46, i * 0.12, 0.53, 0, 0.096, 0.236, 0.116).z = -i * 0.55
+  item.bake()
+  const beam = new T.Mesh(
+    new T.CylinderGeometry(0.051, 0.051, 1, 8),
+    new T.MeshBasicMaterial({ color: 0x59ffff }),
+  )
+  scene.add(beam)
+  const particles = Array.from({ length: 14 }, (_, i) => {
+    const o = new T.Mesh(
+      geom('pop', () => new T.OctahedronGeometry(0.11)),
+      new T.MeshBasicMaterial({ color: [0xffec39, 0x24fff5, 0xff7057][i % 3] }),
+    )
+    scene.add(o)
+    return o
+  })
+  let active = null,
+    data = null,
+    yaw = 0,
+    pitch = 0.41,
+    prevTime = 0,
+    lastInput = 0,
+    burst,
+    burstStart = 0
+  const keys = new Set(),
+    ray = new T.Raycaster(),
+    ground = new T.Plane(new T.Vector3(0, 1, 0), 0)
+  let drag,
+    stick = [0, 0],
+    touchId,
+    wasMoving = false
+  function setRound(state) {
+    data = null
+    active = state
+    wasMoving = false
+    keys.clear()
+    drag = null
+    stick = [0, 0]
+    touchId = null
+    burst = null
+    pitch = 0.41
+    yaw = 0
+    for (const obj of models.values()) scene.remove(obj)
+    models.clear()
+    canvas.classList.toggle('playing', !!active)
+    if (active) {
+      const pad = document.querySelector('#stick')
+      if (pad) {
+        function push(e) {
+          const b = pad.getBoundingClientRect(),
+            dx = e.clientX - b.left - b.width / 2,
+            dy = e.clientY - b.top - b.height / 2,
+            d = Math.max(28, Math.hypot(dx, dy))
+          stick = [dx / d, dy / d]
+          pad.firstChild.style.transform =
+            'translate(' + stick[0] * 28 + 'px,' + stick[1] * 28 + 'px)'
+        }
+        pad.onpointerdown = (e) => {
+          touchId = e.pointerId
+          pad.setPointerCapture(touchId)
+          push(e)
+        }
+        pad.onpointermove = (e) => {
+          if (e.pointerId === touchId) push(e)
+        }
+        pad.onlostpointercapture = () => {
+          touchId = null
+          stick = [0, 0]
+          pad.firstChild.style.transform = ''
+        }
+      }
+    }
+  }
+  function frame(m) {
+    if (!active) return
+    if (m.beam && !data?.beam) {
+      burst = m.beam
+      burstStart = performance.now()
+    }
+    data = m
+    const visible = new Set()
+    for (const [id, x, z, act, angle] of [...m.actors, m.hunter]) {
+      const o = model(id)
+      o.userData = { x: X(x), z: Z(z), act, angle }
+      if (!o.visible) {
+        o.position.set(X(x), 0, Z(z))
+        o.rotation.y = angle
+      }
+      visible.add(id)
+      o.visible = true
+    }
+    for (const [id, o] of models) if (!visible.has(id)) o.visible = false
+  }
+  function click(e) {
+    if (!data || active.role === 'watch') return
+    ray.setFromCamera(
+      {
+        x: (2 * e.clientX) / innerWidth - 1,
+        y: 1 - (2 * e.clientY) / innerHeight,
+      },
+      camera,
+    )
+    if (active.role === 'find') {
+      let nearest = Infinity,
+        target
+      for (const [id, obj] of models)
+        if (id !== -1 && obj.visible && obj.children[1].visible) {
+          const box = new T.Box3().setFromCenterAndSize(
+            obj.position.clone().add(new T.Vector3(0, 1.28, 0)),
+            new T.Vector3(1.66, 2.86, 1.66),
+          )
+          const hit = ray.ray.intersectBox(box, new T.Vector3())
+          if (hit && camera.position.distanceTo(hit) < nearest) {
+            nearest = camera.position.distanceTo(hit)
+            target = id
+          }
+        }
+      if (target !== undefined) {
+        send('guess', { id: target })
+        return
+      }
+    }
+    const v = ray.ray.intersectPlane(ground, new T.Vector3())
+    if (v) send('move', { x: 400 + 20 * v.x, y: 274 + 20 * v.z })
+  }
+  canvas.onpointerdown = (e) => {
+    if (!active) return
+    canvas.setPointerCapture(e.pointerId)
+    drag = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      yaw,
+      pitch,
+      moved: false,
+    }
+  }
+  canvas.onpointermove = (e) => {
+    if (drag?.id !== e.pointerId) return
+    const dx = e.clientX - drag.x,
+      dy = e.clientY - drag.y
+    if (Math.abs(dx) + Math.abs(dy) > 6) drag.moved = true
+    yaw = drag.yaw - dx * 0.007
+    pitch = T.MathUtils.clamp(drag.pitch - dy * 0.005, 0.1, 0.78)
+  }
+  canvas.onpointerup = (e) => {
+    if (drag?.id === e.pointerId) {
+      if (!drag.moved) click(e)
+      drag = null
+    }
+  }
+  canvas.onpointercancel = () => (drag = null)
+  window.addEventListener('keydown', (e) => {
+    if (active && !document.querySelector('dialog[open]')) {
+      keys.add(e.code)
+      if (active.choices && !e.repeat) {
+        if (e.code === 'KeyQ') send('calm')
+        if (e.code === 'KeyE') send('perform')
+        const move = active.choices[Number(e.key) - 1]
+        if (move) send('choose', { move })
+      }
+    }
+  })
+  window.addEventListener('keyup', (e) => keys.delete(e.code))
+  window.addEventListener('blur', () => keys.clear())
+  const mini = (pos) => {
+    const c = document.querySelector('#radar')?.getContext('2d')
+    if (!c) return
+    c.clearRect(0, 0, 200, 116)
+    function point(x, z, r, col) {
+      c.fillStyle = col
+      c.beginPath()
+      c.arc(100 + x * 5, 58 + z * 5, r, 0, 2 * Math.PI)
+      c.fill()
+    }
+    for (const [x, y, r] of zones) point(X(x), Z(y), r / 4, '#73b6a0')
+    for (const [id, o] of models)
+      if (o.visible && id !== -1)
+        point(o.position.x, o.position.z, 2.55, '#ffe6a1')
+    point(X(data.hunter[1]), Z(data.hunter[2]), 4.5, '#ff5567')
+    if (data.carrot) point(X(data.carrot[0]), Z(data.carrot[1]), 5, '#ff8b23')
+    c.save()
+    c.translate(100 + pos.x * 5, 58 + pos.z * 5)
+    c.rotate(-yaw)
+    c.fillStyle = '#43ffff'
+    c.beginPath()
+    c.moveTo(0, -9)
+    c.lineTo(6, 6)
+    c.lineTo(0, 3)
+    c.lineTo(-6, 6)
+    c.fill()
+    c.restore()
+  }
+  function game(t, dt) {
+    const follow = models.get(active.me ?? -1) ?? model(-1)
+    const own = follow.visible ? follow : model(-1)
+    for (const [id, o] of models)
+      if (o.visible) {
+        const { x, z, act, angle } = o.userData,
+          k = 1 - Math.exp(-dt * 16)
+        o.position.x += (x - o.position.x) * k
+        o.position.z += (z - o.position.z) * k
+        o.rotation.y +=
+          Math.atan2(
+            Math.sin(angle - o.rotation.y),
+            Math.cos(angle - o.rotation.y),
+          ) * k
+        if (o.action !== act) {
+          o.action = act
+          o.started = t
+        }
+        pose(o, t + id, act, false, t - o.started)
+      }
+    if (keys.has('KeyJ')) yaw += dt * 2
+    if (keys.has('KeyL')) yaw -= dt * 2
+    const pos = own.position,
+      s = Math.sin(yaw),
+      c = Math.cos(yaw)
+    const key = (a, b) => Number(keys.has(a) || keys.has(b))
+    const dx = key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft') + stick[0],
+      dz = key('KeyS', 'ArrowDown') - key('KeyW', 'ArrowUp') + stick[1]
+    if (
+      t - lastInput > 0.077 &&
+      (dx || dz) &&
+      active.role !== 'watch' &&
+      follow.visible
+    ) {
+      wasMoving = true
+      const d = active.role === 'find' ? 34 : 26
+      send('move', {
+        x: 400 + pos.x * 20 + (dx * c + dz * s) * d,
+        y: 274 + pos.z * 20 + (dz * c - dx * s) * d,
+      })
+      lastInput = t
+    }
+    if (wasMoving && !dx && !dz) {
+      wasMoving = false
+      send('halt')
+    }
+    const distance = camera.aspect < 0.85 ? 6.5 : 5.35
+    // Lift the camera smoothly when the fountain is between it and the player.
+    const along = -(pos.x * s + pos.z * c),
+      across = Math.abs(pos.x * c - pos.z * s)
+    const lift =
+      (1 - T.MathUtils.smoothstep(across, 0.6, 2)) *
+      T.MathUtils.smoothstep(along, 1, 3) *
+      (1 - T.MathUtils.smoothstep(along, distance, distance + 1.5))
+    camera.position.set(
+      pos.x + s * distance,
+      1.63 + distance * Math.tan(pitch) + lift * 3,
+      pos.z + c * distance,
+    )
+    camera.lookAt(pos.x - 3 * s, 1.68 - 3 * Math.tan(pitch), pos.z - 3 * c)
+    for (const obj of models.values()) {
+      if (!obj.visible) continue
+      const dx = obj.position.x - pos.x,
+        dz = obj.position.z - pos.z
+      obj.children[1].visible =
+        obj === own || dx * s + dz * c < 0.9 || Math.abs(dx * c - dz * s) > 1.17
+    }
+    root.visible = !!data.carrot && follow.visible && follow !== model(-1)
+    if (root.visible) {
+      root.position.set(
+        X(data.carrot[0]),
+        1.2 + Math.sin(t * 3) * 0.18,
+        Z(data.carrot[1]),
+      )
+      root.rotation.z = 0.42
+    }
+    const age = (performance.now() - burstStart) / 680
+    beam.visible = !!burst && age < 0.55
+    for (const [i, o] of particles.entries()) {
+      o.visible = !!burst && age < 1
+      if (o.visible)
+        o.position.set(
+          X(burst.x) + Math.cos(i * 2.4) * age * 2,
+          1.4 + age * (i % 5) - age * age * 2,
+          Z(burst.y) + Math.sin(i * 2.4) * age * 2,
+        )
+    }
+    if (beam.visible) {
+      const a = model(-1).position.clone()
+      a.y = 1.35
+      const b = new T.Vector3(X(burst.x), 1.3, Z(burst.y))
+      beam.position.copy(a).lerp(b, 0.5)
+      beam.scale.y = a.distanceTo(b)
+      beam.quaternion.setFromUnitVectors(
+        new T.Vector3(0, 1, 0),
+        b.sub(a).normalize(),
+      )
+    }
+    mini(pos)
+  }
+  function menu(t) {
+    const narrow = camera.aspect < 0.93
+    const offset = narrow ? 0 : Math.min(2.5, camera.aspect * 0.71)
+    const dist = narrow ? 9.45 : 5.96
+    camera.position.set(4 - offset, narrow ? 2.32 : 1.52, 6 + dist)
+    camera.lookAt(4 - offset, narrow ? 1.24 : 1.48, 6)
+    for (const [id, x, z, angle] of [
+      [-1, 4, 6, -0.32],
+      [1, narrow ? 2.04 : 2.46, narrow ? 2.8 : 1.7, 0.6],
+      [2, 6.35, 3.2, -0.53],
+      [3, 10, -2, -1],
+    ]) {
+      const o = model(id)
+      o.visible = true
+      o.position.set(x, 0, z)
+      o.rotation.y = angle + 0.067 * Math.sin(t + id)
+      pose(o, t + id, id === 2 ? 'wave' : id === 1 ? 'walk' : '', id === -1)
+    }
+    root.visible = beam.visible = false
+    for (const o of particles) o.visible = false
+  }
+  let lastWidth, lastHeight
+  function loop(ms) {
+    requestAnimationFrame(loop)
+    if (
+      !active &&
+      ms - prevTime < (software ? 600 : 45) &&
+      canvas.clientWidth === lastWidth &&
+      canvas.clientHeight === lastHeight
+    )
+      return
+    lastWidth = canvas.clientWidth
+    lastHeight = canvas.clientHeight
+    if (active && !data) return
+    const dt = Math.min(0.15, (ms - prevTime) / 1000)
+    prevTime = ms
+    const w = innerWidth,
+      h = innerHeight,
+      fov = active ? 62 : 42
+    const scale = Math.min(
+      devicePixelRatio,
+      1.55,
+      Math.sqrt((software ? (active ? 240000 : 780000) : 1900000) / (w * h)),
+    )
+    const width = Math.floor(w * scale),
+      height = Math.floor(h * scale)
+    if (
+      canvas.width !== width ||
+      canvas.height !== height ||
+      camera.fov !== fov
+    ) {
+      renderer.setSize(width, height, false)
+      camera.aspect = w / h
+      camera.fov = fov
+      camera.updateProjectionMatrix()
+    }
+    if (active) game(ms / 1000, dt)
+    else menu(ms / 1000)
+    renderer.render(scene, camera)
+  }
+  requestAnimationFrame(loop)
+  return { setRound, frame }
+}

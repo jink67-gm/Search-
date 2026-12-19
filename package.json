@@ -1,0 +1,27 @@
+{
+  "name": "search-",
+  "version": "1.0.0",
+  "description": "",
+  "main": "server.js",
+  "scripts": {
+    "test": "node --test",
+    "start": "node --env-file-if-exists=.env.local server.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jink67-gm/Search-.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/jink67-gm/Search-/issues"
+  },
+  "homepage": "https://github.com/jink67-gm/Search-#readme",
+  "dependencies": {
+    "@fontsource/jua": "^5.3.1",
+    "three": "^0.169.0",
+    "ws": "^8.23.4"
+  }
+}

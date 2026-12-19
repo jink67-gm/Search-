@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>누가 숨었지? | 구름마을 탐정단</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/style.css" />
+  <script type="importmap">
+    { "imports": { "three": "/three.js" } }
+  </script>
+  <body>
+    <canvas id="world" aria-label="구름마을 3D 광장"></canvas>
+    <main id="home">
+      <header>
+        <div id="brand">
+          <svg width="40" height="40" viewBox="0 0 40 40">
+            <g
+              stroke="#152b4b"
+              stroke-width="3"
+              stroke-linejoin="round"
+              fill="#ffce39"
+            >
+              <path d="m20 2 6 11 12 2-9 9 2 13-11-6-11 6 2-13-9-9 12-2z" />
+              <path stroke-linecap="round" d="M16 17v4m8-4v4" />
+            </g></svg
+          >구름마을 탐정단
+        </div>
+        <nav>
+          <button id="sound" aria-label="소리 끄기"></button>
+          <button id="help"><b>?</b> 게임 방법</button>
+        </nav>
+      </header>
+      <section id="intro">
+        <h1><span>누가</span> <em>숨었지?</em></h1>
+        <div id="tag">로봇들 사이에 숨은 친구를 찾아봐!</div>
+        <div id="actions">
+          <button id="student" class="gold">
+            <svg viewBox="0 0 24 24">
+              <circle cx="9" cy="7" r="4" />
+              <path
+                d="M2 21v-3a7 6 0 0 1 14 0v3zm16-8v-3h-3V7h3V4h3v3h3v3h-3v3z"
+              /></svg
+            >학생으로 참가<i>›</i>
+          </button>
+          <button id="teacher">
+            <svg viewBox="0 0 24 24">
+              <path
+                d="M0 8 12 2l12 6-12 6zm5 5 7 3 7-3v5l-7 4-7-4zm16-2 2-1v9h-2z"
+              /></svg
+            >선생님 방 만들기<i>›</i>
+          </button>
+          <button id="solo">
+            <svg viewBox="0 0 24 24"><path d="M5 2v20l16-10z" /></svg>혼자
+            연습하기
+          </button>
+        </div>
+      </section>
+    </main>
+    <main id="room" hidden></main>
+    <dialog>
+      <button class="close" aria-label="닫기">×</button>
+      <section id="content"></section>
+    </dialog>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

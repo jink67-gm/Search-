@@ -1,0 +1,477 @@
+import { constrain, radius, moves, zones } from './public/rules.js'
+import { createServer } from 'node:http'
+import { readFileSync } from 'node:fs'
+import { randomInt, randomUUID } from 'node:crypto'
+import { WebSocketServer } from 'ws'
+import { fileURLToPath } from 'node:url'
+
+const assets = new Map()
+for (const name of [
+  'index.html',
+  'app.js',
+  'world.js',
+  'rules.js',
+  'style.css',
+])
+  assets.set(name, readFileSync(new URL('public/' + name, import.meta.url)))
+for (const [url, path] of Object.entries({
+  'three.js': 'three/build/three.module.js',
+  'rounded.js': 'three/examples/jsm/geometries/RoundedBoxGeometry.js',
+  'font.woff2': '@fontsource/jua/files/jua-korean-400-normal.woff2',
+  'latin.woff2': '@fontsource/jua/files/jua-latin-400-normal.woff2',
+  'font-license.txt': '@fontsource/jua/LICENSE',
+  'three-license.txt': 'three/LICENSE',
+}))
+  assets.set(
+    url,
+    readFileSync(new URL('node_modules/' + path, import.meta.url)),
+  )
+const rooms = new Map(),
+  attempts = new Map()
+const pick = (a) => a[randomInt(a.length)]
+const motions = Object.keys(moves)
+const seconds = 150
+function send(p, data) {
+  if (p.ws?.readyState === 1 && p.ws.bufferedAmount < 65536)
+    p.ws.send(JSON.stringify(data))
+}
+function notice(p, text) {
+  send(p, { type: 'notice', text })
+}
+function group(r) {
+  return [r.host, ...r.players]
+}
+function sync(r) {
+  for (const p of group(r)) {
+    send(p, {
+      type: 'room',
+      code: r.code,
+      token: p.token,
+      host: p === r.host,
+      solo: r.solo,
+      phase: r.phase,
+      names: r.players.map((q) => q.name),
+      role: p === r.detective ? 'find' : p === r.host ? 'watch' : 'hide',
+      detective: r.detective?.name,
+      me: p === r.detective ? -1 : p.actor?.id,
+      choices: p.actor?.choices,
+      result: r.result,
+    })
+  }
+}
+function finish(r, reason) {
+  r.phase = 'end'
+  r.result = {
+    reason,
+    found: r.found,
+    total: r.total,
+    miss: r.miss,
+    points: Math.max(0, r.found * 100 - r.miss * 10),
+    scores: r.actors
+      .filter((a) => a.special)
+      .map((a) => ({
+        name: a.name,
+        found: !!a.caught,
+        collected: a.collected,
+        points:
+          Math.floor(((a.caught || Date.now()) - r.started) / 1000) +
+          20 * a.collected,
+      }))
+      .sort((a, b) => b.points - a.points),
+  }
+  sync(r)
+}
+function closeRoom(r) {
+  rooms.delete(r.code)
+  for (const p of group(r)) {
+    send(p, { type: 'closed', text: '방이 닫혔어요.' })
+    p.room = null
+  }
+}
+function leave(p) {
+  const r = p.room
+  if (!r) return
+  if (r.host === p) return closeRoom(r)
+  p.room = null
+  r.players = r.players.filter((q) => q !== p)
+  if (r.phase === 'play') {
+    if (p === r.detective) return finish(r, '탐정이 나갔어요')
+    if (p.actor) p.actor.auto = true
+  }
+  sync(r)
+}
+function target(a) {
+  a.tx = randomInt(30, 771)
+  a.ty = randomInt(70, 481)
+  a.change = randomInt(16, 65)
+}
+function carrot(a) {
+  const [x, y] = [
+    a.x < 400 ? randomInt(580, 751) : randomInt(50, 221),
+    randomInt(92, 450),
+  ]
+  const goal = constrain({ x, y }, 25)
+  return [goal.x, goal.y]
+}
+function start(r) {
+  if (r.phase !== 'lobby') return
+  if (!r.solo && r.players.length < 2)
+    return notice(r.host, '친구가 2명 이상 필요해요.')
+  r.detective = r.solo ? r.host : pick(r.players)
+  const hidden = r.solo
+    ? ['딸기', '포도', '망고'].map((name) => ({ name }))
+    : r.players.filter((p) => p !== r.detective)
+  Object.assign(r, {
+    phase: 'play',
+    started: Date.now(),
+    hunter: { id: -1, x: 400, y: 439, tx: 400, ty: 439, angle: Math.PI },
+    total: hidden.length,
+    found: 0,
+    miss: 0,
+    next: 0,
+    end: Date.now() + seconds * 1000,
+  })
+  const count = Math.max(16, hidden.length + 10)
+  const spots = Array.from({ length: count }, (_, i) => i)
+  const cols = Math.ceil(Math.sqrt(count * 1.6))
+  r.actors = spots.map((id) => {
+    const a = {
+      id,
+      x: Math.round((((id % cols) + 0.5) * 800) / cols),
+      y: Math.round(
+        55 + ((Math.floor(id / cols) + 0.5) * 430) / Math.ceil(count / cols),
+      ),
+      auto: true,
+    }
+    constrain(a)
+    target(a)
+    return a
+  })
+  for (const p of hidden) {
+    const a = r.actors[spots.splice(randomInt(spots.length), 1)[0]]
+    const first = pick(motions)
+    Object.assign(a, {
+      choices: [first, pick(motions.filter((x) => x !== first))],
+      chosen: first,
+      special: true,
+      name: p.name,
+      auto: r.solo,
+      period: 15000,
+      clue: Date.now() + (r.solo ? randomInt(4500, 10500) : 15000),
+      calm: 1,
+      carrot: r.solo ? null : carrot(a),
+      collected: 0,
+    })
+    if (!r.solo) {
+      a.tx = a.x
+      a.ty = a.y
+    }
+    p.actor = a
+  }
+  sync(r)
+}
+function tick(r, now) {
+  if (now >= r.end) return finish(r, '시간이 다 됐어요!')
+  const alive = r.actors.filter((a) => !a.caught)
+  for (const a of [...alive, r.hunter]) {
+    if (a.auto && --a.change <= 0) target(a)
+    let dx = a.tx - a.x,
+      dy = a.ty - a.y
+    const dist = Math.hypot(dx, dy)
+    // Steer toward a tangent when a long walk would run into a planter.
+    if (dist > 52)
+      for (const [x, y, r] of zones) {
+        const vx = x - a.x,
+          vy = y - a.y
+        const forward = (vx * dx + vy * dy) / dist
+        const side = (vx * dy - vy * dx) / dist
+        if (
+          forward > 0 &&
+          forward < dist &&
+          Math.abs(side) < r + 12 &&
+          Math.hypot(vx, vy) < r + 24
+        ) {
+          const turn = side < 0 ? -1 : 1
+          const scale = dist / Math.hypot(vx, vy)
+          dx = -vy * scale * turn
+          dy = vx * scale * turn
+          break
+        }
+      }
+    const step = a === r.hunter ? 6 : 3.8
+    a.walk = dist > step / 2
+    if (a.walk) {
+      a.x += (dx / dist) * step
+      a.y += (dy / dist) * step
+      a.angle = Math.atan2(dx, dy)
+      constrain(a)
+    }
+    if (a.carrot && Math.hypot(a.x - a.carrot[0], a.y - a.carrot[1]) < 33) {
+      a.clue += 3000
+      a.collected++
+      a.carrot = a.collected < 5 ? carrot(a) : null
+    }
+    if (a.special && now >= a.clue) {
+      a.action = a.auto ? pick(motions) : a.chosen
+      a.until = now + 2250
+      a.period = randomInt(11500, 16500)
+      a.clue = now + a.period
+    }
+  }
+  // Separate overlapping feet so that even a stationary rabbit can be selected.
+  for (let i = 0; i < alive.length; i++)
+    for (const b of alive.slice(i + 1)) {
+      const a = alive[i],
+        dx = a.x - b.x || 0.1,
+        dy = a.y - b.y,
+        d = Math.hypot(dx, dy)
+      if (d < 24) {
+        const f = ((24 - d) / d) * 0.5
+        a.x += dx * f
+        b.x -= dx * f
+        a.y += dy * f
+        b.y -= dy * f
+      }
+    }
+  const actors = alive.map((a) => {
+    constrain(a)
+    return [
+      a.id,
+      Math.round(a.x),
+      Math.round(a.y),
+      a.until > now ? a.action : a.walk ? 'walk' : '',
+      Number((a.angle || 0).toFixed(2)),
+    ]
+  })
+  for (const p of group(r)) {
+    const a = p.actor
+    send(p, {
+      type: 'frame',
+      actors,
+      hunter: [
+        -1,
+        Math.round(r.hunter.x),
+        Math.round(r.hunter.y),
+        r.hunter.walk ? 'walk' : '',
+        r.hunter.angle,
+      ],
+      beam: r.beam?.until > now ? r.beam : null,
+      chosen: a?.chosen,
+      charge: a
+        ? Math.max(
+            0,
+            Math.min(100, Math.floor(100 * (1 - (a.clue - now) / a.period))),
+          )
+        : 0,
+      points: Math.max(0, r.found * 100 - r.miss * 10),
+      found: r.found,
+      total: r.total,
+      seconds: Math.ceil((r.end - now) / 1000),
+      cooldown: Math.max(0, Math.ceil((r.next - now) / 1000)),
+      clue: a ? Math.ceil((a.clue - now) / 1000) : null,
+      calm: a?.calm,
+      carrot: a?.carrot,
+      collected: a?.collected,
+    })
+  }
+}
+function handle(ws, m, ip) {
+  const p = ws.user,
+    now = Date.now()
+  const fail = (text) => send({ ws }, { type: 'error', text })
+  if (!p) {
+    let r, user
+    if (m.cmd === 'create' || m.cmd === 'solo') {
+      const solo = m.cmd === 'solo'
+      if (!solo) {
+        const recent = (attempts.get(ip) || []).filter((t) => now - t < 60000)
+        if (recent.length >= 6) return fail('잠시 후에 다시 시도해 주세요.')
+        if (!/^[0-9]{4}$/.test(process.env.TEACHER_PIN)) return fail('서버에 교사 PIN을 설정해 주세요.')
+        if (m.pin !== process.env.TEACHER_PIN) {
+          attempts.set(ip, [...recent, now])
+          return fail('선생님 PIN을 다시 확인해 주세요.')
+        }
+      }
+      if (rooms.size >= 300) return fail('방이 가득 찼어요.')
+      let code
+      do {
+        code = String(randomInt(100000, 1000000))
+      } while (rooms.has(code))
+      user = { name: solo ? '나' : '선생님' }
+      r = { code, host: user, players: [], solo, phase: 'lobby' }
+      rooms.set(code, r)
+    } else {
+      r = rooms.get(m.code)
+      if (!r) return fail('방 번호를 확인해 주세요.')
+      if (m.cmd === 'resume') {
+        user = group(r).find((q) => q.token === m.token)
+        if (!user) return fail('다시 입장해 주세요.')
+        if (user.ws) {
+          user.ws.user = null
+          user.ws.close()
+        }
+      } else if (m.cmd === 'join' && !r.solo) {
+        if (r.phase !== 'lobby') return fail('게임이 끝나고 대기실에서 만나요.')
+        if (r.players.length >= 30) return fail('방이 가득 찼어요.')
+        if (
+          typeof m.name !== 'string' ||
+          !/^[가-힣ㄱ-ㅎㅏ-ㅣa-zA-Z0-9]{1,8}$/.test(m.name)
+        )
+          return fail('별명은 한글, 영어, 숫자 1~8자로 써 주세요.')
+        if (group(r).some((q) => q.name === m.name))
+          return fail('이미 있는 별명이에요.')
+        user = { name: m.name }
+        r.players.push(user)
+      } else return fail('입장할 수 없는 방이에요.')
+    }
+    ws.user = user
+    Object.assign(user, {
+      ws,
+      token: user.token || randomUUID(),
+      room: r,
+      offline: null,
+    })
+    if (r.solo && r.phase === 'lobby') start(r)
+    else sync(r)
+    return
+  }
+  const r = p.room
+  if (!r) return
+  if (m.cmd === 'leave') {
+    leave(p)
+    ws.user = null
+    return
+  }
+  if (p === r.host) {
+    if (m.cmd === 'start') return start(r)
+    if (m.cmd === 'stop' && r.phase === 'play')
+      return finish(r, '선생님이 라운드를 마쳤어요')
+    if (m.cmd === 'again' && r.phase === 'end') {
+      for (const q of group(r)) delete q.actor
+      Object.assign(r, {
+        phase: 'lobby',
+        result: null,
+        detective: null,
+        actors: [],
+      })
+      return r.solo ? start(r) : sync(r)
+    }
+  }
+  if (r.phase !== 'play') return
+  if (m.cmd === 'guess' && p === r.detective && now >= r.next) {
+    const a = r.actors.find((a) => a.id === m.id && !a.caught)
+    if (!a) return
+    if (Math.hypot(r.hunter.x - a.x, r.hunter.y - a.y) > radius)
+      return notice(p, '조금 더 다가가세요!')
+    r.beam = { x: a.x, y: a.y, until: now + 680, hit: !!a.special }
+    if (a.special) {
+      a.caught = now
+      r.found++
+      r.next = now + 500
+      notice(p, '찾았다! ' + a.name)
+      if (r.found === r.total) finish(r, '모두 찾았어요!')
+    } else {
+      r.miss++
+      r.next = now + 5000
+      notice(p, '평범한 주민이에요. 5초 쉬어요!')
+    }
+  }
+  const a = p === r.detective ? r.hunter : p.actor
+  if (!a || a.caught) return
+  if (m.cmd === 'halt') {
+    a.tx = a.x
+    a.ty = a.y
+  }
+  if (m.cmd === 'choose' && a.choices?.includes(m.move)) a.chosen = m.move
+  if (m.cmd === 'perform' && a.special && now >= a.clue - a.period * 0.5)
+    a.clue = now
+  if (m.cmd === 'move' && Number.isFinite(m.x) && Number.isFinite(m.y)) {
+    a.tx = Math.min(778, Math.max(22, m.x))
+    a.ty = Math.min(488, Math.max(60, m.y))
+  }
+  if (m.cmd === 'calm' && a.calm && a.clue > now) {
+    a.calm--
+    a.clue += 10000
+  }
+}
+export function serve(port = 3000) {
+  const server = createServer((req, res) => {
+    const file = req.url.split('?')[0].slice(1) || 'index.html'
+    if (!assets.has(file)) {
+      res.writeHead(404)
+      return res.end()
+    }
+    const mime = {
+      html: 'text/html; charset=utf-8',
+      js: 'text/javascript',
+      css: 'text/css',
+      woff2: 'font/woff2',
+      txt: 'text/plain; charset=utf-8',
+    }
+    res.writeHead(200, {
+      'Content-Type': mime[file.split('.').pop()],
+      'X-Content-Type-Options': 'nosniff',
+    })
+    res.end(assets.get(file))
+  })
+  const wss = new WebSocketServer({
+    server,
+    maxPayload: 1024,
+    verifyClient: ({ origin, req }) =>
+      !origin ||
+      ['https://', 'http://'].some((s) => origin === s + req.headers.host),
+  })
+  wss.on('connection', (ws, req) => {
+    let budget = 60,
+      last = Date.now()
+    ws.on('error', () => ws.terminate())
+    ws.on('message', (data) => {
+      const now = Date.now()
+      budget = Math.min(60, budget + (now - last) * 0.03) - 1
+      last = now
+      if (budget < 0) return ws.close()
+      let m
+      try {
+        m = JSON.parse(data)
+      } catch {
+        return
+      }
+      if (m && typeof m === 'object') handle(ws, m, req.socket.remoteAddress)
+    })
+    ws.on('close', () => {
+      if (ws.user?.ws === ws) {
+        ws.user.offline = Date.now()
+        ws.user.ws = null
+      }
+    })
+  })
+  const timer = setInterval(() => {
+    const now = Date.now()
+    for (const r of rooms.values()) {
+      for (const p of group(r))
+        if (p.offline && now - p.offline > 30000) leave(p)
+      if (rooms.has(r.code) && r.phase === 'play') tick(r, now)
+    }
+  }, 65)
+  const heartbeat = setInterval(() => {
+    for (const [ip, t] of attempts)
+      if (Date.now() - t.at(-1) > 60000) attempts.delete(ip)
+    for (const ws of wss.clients) {
+      if (ws.pendingPing) {
+        ws.terminate()
+        continue
+      }
+      ws.pendingPing = true
+      ws.once('pong', () => (ws.pendingPing = false))
+      ws.ping()
+    }
+  }, 20000)
+  server.on('close', () => {
+    clearInterval(timer)
+    clearInterval(heartbeat)
+    wss.close()
+  })
+  return server.listen(port, '0.0.0.0')
+}
+if (process.argv[1] === fileURLToPath(import.meta.url))
+  serve(Number(process.env.PORT || 3000))
