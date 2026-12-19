@@ -757,3 +757,58 @@ dialog {
     background: #ffda48;
   }
 }
+.preferences h2 {
+  margin: 0 0 14px;
+}
+.sensitivityTitle,
+.sliderRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sensitivityTitle {
+  margin-bottom: 6px;
+}
+#resetAim {
+  min-height: 34px;
+  font-size: 0.78em;
+  padding: 4px 10px 7px;
+  border-radius: 12px;
+}
+.sliderRow label {
+  width: 3em;
+  text-align: left;
+}
+.sliderRow output {
+  width: 3em;
+  text-align: right;
+}
+.sliderRow input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+  accent-color: #087479;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.preferences p {
+  margin: 0 0 14px;
+  font-size: 0.78em;
+}
+.preferences .practiceRoles {
+  font-size: 0.86em;
+}
+@media (max-height: 420px) {
+  dialog:has(.preferences) {
+    padding-block: 12px 18px;
+  }
+  .preferences h2 {
+    font-size: 1.2em;
+    margin-bottom: 6px;
+  }
+}

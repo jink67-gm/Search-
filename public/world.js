@@ -696,7 +696,7 @@ function museum(scene) {
   p.bake()
   return p.g
 }
-export function createWorld(canvas, send) {
+export function createWorld(canvas, send, sensitivity) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true })
   if (!gl) throw Error('WebGL2 unavailable')
   const ext = gl.getExtension('WEBGL_debug_renderer_info')
@@ -956,6 +956,8 @@ export function createWorld(canvas, send) {
     if (drag?.id !== e.pointerId) return
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y
+    const gain =
+      (e.pointerType === 'touch' ? sensitivity.touch : sensitivity.mouse) / 100
     if (active.role === 'find' && e.pointerType === 'touch') {
       // Small swipes make fine corrections. Long swipes turn quickly.
       const fine = e.currentTarget !== canvas
@@ -964,25 +966,25 @@ export function createWorld(canvas, send) {
         (Math.max(0, Math.abs(v) - 3) * 0.0035 +
           (fine ? 0 : Math.max(0, Math.abs(v) - 42) * 0.0035))
       const tilt = Math.sign(dy) * Math.max(0, Math.abs(dy) - 5) * 0.002
-      const sensitivity = (zoom ? 0.55 : 1) * (fine ? 0.7 : 1)
-      yaw = drag.yaw - turn(dx) * sensitivity
+      const speed = gain * (zoom ? 0.55 : 1) * (fine ? 0.7 : 1)
+      yaw = drag.yaw - turn(dx) * speed
       pitch = T.MathUtils.clamp(
-        drag.pitch + tilt * sensitivity,
+        drag.pitch + tilt * speed,
         active.indoor ? -0.38 : 0.025,
         0.68,
       )
       return
     }
     if (Math.abs(dx) + Math.abs(dy) > 6) drag.moved = true
-    yaw = drag.yaw - dx * (zoom ? 0.002 : 0.005)
+    yaw = drag.yaw - dx * gain * (zoom ? 0.002 : 0.005)
     pitch =
       active.role === 'find'
         ? T.MathUtils.clamp(
-            drag.pitch + dy * (zoom ? 0.0016 : 0.003),
+            drag.pitch + dy * gain * (zoom ? 0.0016 : 0.003),
             active.indoor ? -0.38 : 0.025,
             0.68,
           )
-        : T.MathUtils.clamp(drag.pitch - dy * 0.005, 0.1, 0.78)
+        : T.MathUtils.clamp(drag.pitch - dy * gain * 0.005, 0.1, 0.78)
   }
   canvas.onpointerup = (e) => {
     if (drag?.id === e.pointerId) {

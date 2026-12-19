@@ -4,9 +4,15 @@ import { area } from './museum.js'
 import { createWorld } from './world.js'
 import { moves } from './rules.js'
 const $ = (s) => document.querySelector(s)
+const sensitivity = { touch: 100, mouse: 100 }
+for (const device of Object.keys(sensitivity)) {
+  const value = Number(localStorage.getItem('sensitivity.' + device))
+  if (value >= 30 && value <= 200 && value % 5 === 0)
+    sensitivity[device] = value
+}
 let world
 try {
-  world = createWorld($('#world'), send)
+  world = createWorld($('#world'), send, sensitivity)
 } catch (err) {
   console.error(err)
   document.querySelector('#tag').textContent =
@@ -23,21 +29,36 @@ let socket,
   previous,
   toast = '',
   until = 0
-function speaker() {
-  const enabled = settings.sound || settings.music
-  for (const button of document.querySelectorAll('#sound, #playSound')) {
-    button.innerHTML =
-      '<svg viewBox="0 0 24 24"><path d="M2 9h4l6-5v16l-6-5H2z"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="' +
-      (enabled ? 'M16 8q4 4 0 8m3-11q7 7 0 14' : 'M16 9l6 6m0-6-6 6') +
-      '"/></svg>'
-    button.ariaLabel = button.title = '소리 설정'
-    button.onclick = soundPanel
+function settingsPanel() {
+  show(`<div class="preferences">
+    <h2>게임 설정</h2>
+    <div class="sensitivityTitle">화면 회전 · 조준 감도<button id="resetAim">감도 초기화</button></div>
+    ${Object.keys(sensitivity)
+      .map(
+        (device) => `<div class="sliderRow">
+      <label for="${device}Aim">${device === 'touch' ? '터치' : '마우스'}</label>
+      <input type="range" id="${device}Aim" min="30" max="200" step="5" value="${sensitivity[device]}">
+      <output for="${device}Aim">${sensitivity[device]}%</output>
+    </div>`,
+      )
+      .join('')}
+    <p>숫자가 낮을수록 천천히 움직여요.</p>
+    <div class="practiceRoles"><button id="musicToggle"></button><button id="fxToggle"></button></div>
+    </div>`)
+  for (const device of Object.keys(sensitivity)) {
+    const slider = $('#' + device + 'Aim')
+    slider.oninput = () => {
+      sensitivity[device] = slider.valueAsNumber
+      slider.nextElementSibling.value = slider.value + '%'
+      localStorage.setItem('sensitivity.' + device, slider.value)
+    }
   }
-}
-function soundPanel() {
-  show(
-    '<h2>소리 설정</h2><div class="stack"><button id="musicToggle"></button><button id="fxToggle"></button></div>',
-  )
+  $('#resetAim').onclick = () => {
+    for (const slider of content.querySelectorAll('input[type=range]')) {
+      slider.value = 100
+      slider.oninput()
+    }
+  }
   for (const [id, key, label] of [
     ['#musicToggle', 'music', '배경 음악'],
     ['#fxToggle', 'sound', '효과음'],
@@ -52,12 +73,11 @@ function soundPanel() {
     button.onclick = () => {
       toggle(key)
       refresh()
-      speaker()
       if (key === 'sound') cue('tap')
     }
   }
 }
-speaker()
+$('#sound').onclick = settingsPanel
 function show(html) {
   content.innerHTML = html + '<div role="alert" class="error"></div>'
   if (!dialog.open) dialog.showModal()
@@ -456,7 +476,9 @@ function render() {
         b.onclick = () => send('choose', { move: b.dataset.move })
     }
     world.setRound(state)
-    speaker()
+    $('#playSound').innerHTML = $('#sound').innerHTML
+    $('#playSound').ariaLabel = $('#playSound').title = '게임 설정'
+    $('#playSound').onclick = settingsPanel
     cue('start')
   }
   if ($('#exit')) $('#exit').onclick = exit
