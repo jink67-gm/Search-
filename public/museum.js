@@ -1,0 +1,154 @@
+// Same floor plan for collision, visibility, map and meshes. Twenty units per metre.
+export const halls = []
+export const walls = []
+function wall(x, z, w, d, paint = 0x4577a2, kind = 'wall') {
+  walls.push({
+    x: x * 20 + 400,
+    y: z * 20 + 274,
+    w: w * 10,
+    d: d * 10,
+    paint,
+    kind,
+  })
+}
+// Asymmetric mall. The raised west wing has two sloping access routes.
+export function elevation(x) {
+  return Math.min(4, Math.max(0, (-20 - x) / 3))
+}
+const ivy = 0x008781,
+  berry = 0xc34264,
+  night = 0x364887,
+  honey = 0xe88a24
+for (const s of [-1, 1]) {
+  wall(0, 30 * s, 105, 1)
+  wall(52 * s, 0, 1, 60)
+  wall(-26, 22 * s, 12, 16, night, 'ramp')
+  wall(-26, 14 * s, 12, 0.5, night, 'ramp')
+}
+wall(-26, 0, 12, 12, night, 'ramp')
+function shop(name, left, right, s, depth, door, paint) {
+  halls.push({ name, x: door, side: s, depth, paint, left, right })
+  wall((left + door - 3) / 2, s * depth, door - left - 3, 1, paint, 'front')
+  wall((right + door + 3) / 2, s * depth, right - door - 3, 1, paint, 'front')
+}
+shop('별빛 서점', -52, -32, -1, 13, -41, night)
+shop('정원 카페', -52, -32, 1, 10, -44, ivy)
+shop('로켓 완구', -20, 6, -1, 16, -7, berry)
+shop('파도 수족관', 6, 32, -1, 13, 19, 0x0878ad)
+shop('게임 센터', 32, 52, -1, 7, 41, 0x814cbb)
+shop('달빛 극장', -20, 13, 1, 17, -9, night)
+shop('구름 빵집', 13, 34, 1, 12, 26, honey)
+shop('꽃집', 34, 52, 1, 14, 44, ivy)
+// Breaks in demising walls create shortcuts behind the storefronts.
+for (const [x, s, start] of [
+  [6, -1, 13],
+  [32, -1, 7],
+  [13, 1, 12],
+  [34, 1, 12],
+]) {
+  wall(x, (s * (start + 20)) / 2, 1, 20 - start)
+  wall(x, s * 27.5, 1, 5)
+}
+// Service openings into the main concourse.
+for (const [i, z] of [
+  [0, -13],
+  [1, 10],
+  [2, -16],
+  [3, -13],
+  [4, -7],
+  [5, 17],
+  [6, 12],
+  [7, 14],
+]) {
+  const h = halls[i]
+  const b = walls.find(
+    (b) => b.kind === 'front' && b.y === 274 + 20 * z && b.x > 400 + 20 * h.x,
+  )
+  if (b && b.w > 85) {
+    b.w -= 42
+    b.x -= 42
+  }
+}
+function fixture(x, z, w, d, paint, kind = 'shelf') {
+  wall(x, z, w, d, paint, kind)
+}
+// Bookshelves, island counters, screening booths and back rooms
+for (const x of [-47, -39]) fixture(x, -21, 6, 1.6, night)
+fixture(-39, 19, 8, 2, ivy, 'stall')
+fixture(-36, 22, 1, 6, ivy)
+fixture(-42, 1, 4, 4, ivy, 'tree')
+fixture(-12, -23, 8, 2, berry)
+fixture(-1, -20, 2, 8, honey, 'aquarium')
+fixture(15, -21, 9, 3, 0x157da6, 'aquarium')
+fixture(26, -23, 2, 6, 0x157da6, 'aquarium')
+for (const z of [-14, -23]) fixture(42, z, 9, 2, night, 'arcade')
+fixture(-10, 23, 10, 1.5, night)
+fixture(5, 24, 4, 5, berry, 'stall')
+fixture(21, 20, 8, 2, honey, 'stall')
+fixture(30, 22, 1, 6, honey)
+for (const x of [39, 46]) fixture(x, 22, 4, 4, ivy, 'tree')
+// Central landmark, food island and structural piers define three loops.
+fixture(0, 0, 5, 5, night, 'clock')
+fixture(22, 2, 9, 5, berry, 'stall')
+fixture(41, 4, 5, 4, ivy, 'tree')
+fixture(-13, 3, 4, 4, ivy, 'tree')
+for (const [x, z] of [
+  [-14, -9],
+  [-6, 11],
+  [8, -8],
+  [10, 8],
+  [31, -4],
+  [33, 8],
+  [-36, -4],
+  [-47, 5],
+])
+  fixture(x, z, 1.9, 1.9, night, 'pier')
+export function area(x, y) {
+  const u = (x - 400) / 20,
+    z = (y - 274) / 20
+  return (
+    halls.find((h) => u >= h.left && u <= h.right && h.side * z >= h.depth)
+      ?.name ??
+    (u < -32
+      ? '2층 정원'
+      : u < -20
+        ? '연결 경사로'
+        : u > 16
+          ? '푸드 코트'
+          : '시계 광장')
+  )
+}
+export function inside(a, pad = 18) {
+  a.x = Math.max(-630 + pad, Math.min(1430 - pad, a.x))
+  a.y = Math.max(-316 + pad, Math.min(864 - pad, a.y))
+  for (let i = 0; i < 3; i++)
+    for (const b of walls) {
+      const dx = a.x - b.x,
+        dy = a.y - b.y
+      const px = b.w + pad - Math.abs(dx),
+        py = b.d + pad - Math.abs(dy)
+      if (px <= 0 || py <= 0) continue
+      if (px < py) a.x += Math.sign(dx || 1) * px
+      else a.y += Math.sign(dy || 1) * py
+    }
+  return a
+}
+// Ray against solid wall rectangles, in units of the supplied direction.
+export function clearance(a, dx, dy, max = 1, pad = 0) {
+  let limit = max
+  for (const b of walls) {
+    const x = b.x - a.x,
+      y = b.y - a.y,
+      w = b.w + pad,
+      d = b.d + pad
+    const x1 = (x - w) / (dx || 1e-10),
+      x2 = (x + w) / (dx || 1e-10),
+      y1 = (y - d) / (dy || 1e-10),
+      y2 = (y + d) / (dy || 1e-10)
+    const enter = Math.max(0, Math.min(x1, x2), Math.min(y1, y2))
+    if (enter <= Math.min(Math.max(x1, x2), Math.max(y1, y2)))
+      limit = Math.min(limit, enter)
+  }
+  return limit
+}
+export const visible = (a, b) => clearance(a, b.x - a.x, b.y - a.y) === 1

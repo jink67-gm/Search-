@@ -1,3 +1,4 @@
+import { area } from './museum.js'
 import { createWorld } from './world.js'
 import { moves } from './rules.js'
 const $ = (s) => document.querySelector(s)
@@ -60,8 +61,8 @@ $('#help').onclick = () => {
   show(`<h2>게임 방법</h2><div style="text-align:left">
  <p>① 선생님이 만든 방의 번호 6자리와 별명을 입력해요. 2~30명이 모이면 선생님이 시작해요.</p>
  <p>② 드래그로 둘러보고 바닥을 누르거나 WASD, 방향키로 움직여요. 휴대폰에서는 왼쪽 스틱도 쓸 수 있어요.</p>
- <p>③ <b>빨간 탐정</b>은 2분 30초 안에 특별한 동작을 하는 노란 로봇을 찾아요. 드래그로 중앙 조준선을 맞추고 클릭이나 스페이스바로 스캔해요. 우클릭으로 확대할 수 있어요. 틀리면 5초 쉬어요.</p>
- <p>④ <b>숨는 친구</b>는 두 동작 중 하나를 골라요. 게이지가 절반이면 미리 할 수 있고, 꽉 차면 자동으로 나와요. 진정하기는 한 번만 10초, 당근은 3초씩 늦춰요.</p>
+ <p>③ <b>빨간 탐정</b>은 쇼핑몰에서 4분 안에 특별한 동작을 하는 노란 로봇을 찾아요. 드래그로 중앙 조준선을 맞추고 클릭이나 스페이스바로 스캔해요. 우클릭으로 확대할 수 있어요. 틀리면 5초 쉬어요.</p>
+ <p>④ <b>숨는 친구</b>는 매장 진열대 뒤에서 동작을 하면 탐정에게 보이지 않아요. 두 동작 중 하나를 골라요. 게이지가 절반이면 미리 할 수 있고, 꽉 차면 자동으로 나와요. 진정하기는 한 번만 10초, 당근은 3초씩 늦춰요.</p>
  <p>⑤ 모두 찾으면 탐정 승리! 한 명이라도 남으면 숨은 친구들이 이겨요.</p></div>
  <button style="width:100%" class="gold" id="ok">알겠어요!</button>`)
   $('#ok').onclick = () => dialog.close()
@@ -88,7 +89,11 @@ $('#student').onclick = () => entry(false)
 $('#teacher').onclick = () => entry(true)
 $('#solo').onclick = () => {
   tone()
-  connect({ cmd: 'solo' })
+  show(
+    '<h2>혼자 연습하기</h2><div class="stack"><button class="gold" id="museum">별빛 쇼핑몰 · 실내 탐험</button><button id="tutorial">구름마을 광장 · 튜토리얼</button></div>',
+  )
+  $('#tutorial').onclick = () => connect({ cmd: 'solo' })
+  $('#museum').onclick = () => connect({ cmd: 'solo', map: 'museum' })
 }
 function send(cmd, extra = {}) {
   if (socket?.readyState === 1) socket.send(JSON.stringify({ cmd, ...extra }))
@@ -201,7 +206,7 @@ function render() {
   const out =
     '<button id="exit">' + (host && !solo ? '방 닫기' : '나가기') + '</button>'
   if (phase === 'lobby') {
-    room.innerHTML = `<section class="panel stack"><div>우리 반 방 번호</div><div id="code">${code}</div>
+    room.innerHTML = `<section class="panel stack"><div>별빛 쇼핑몰 · 우리 반 방 번호</div><div id="code">${code}</div>
  <div>참가한 친구 · ${names.length} / 30</div><div class="list">${names.map((n) => '<span>' + n + '</span>').join('')}</div>
  <p>${host ? '학생이 2명 이상 모이면 시작할 수 있어요.' : '선생님이 시작할 때까지 기다려 주세요.'}</p>
  ${host ? '<button class="gold" id="start" ' + (names.length < 2 ? 'disabled' : '') + '>게임 시작</button>' : ''}${out}</section>`
@@ -262,8 +267,9 @@ function update() {
   if (!$('#arena') || !state) return
   world.frame(frame)
   const [, x, y] = frame.actors.find((a) => a[0] === state.me) ?? frame.hunter
-  $('#area').textContent =
-    x < 0
+  $('#area').textContent = state.indoor
+    ? area(x, y)
+    : x < 0
       ? '서쪽 정원'
       : x > 800
         ? '동쪽 거리'
@@ -295,11 +301,27 @@ function update() {
       : frame.cooldown
         ? '스캔 충전 중 · ' + frame.cooldown + '초'
         : '드래그로 조준 · 클릭 또는 스페이스로 스캔'
+  if (state.solo && !state.indoor && !frame.cooldown) {
+    info =
+      frame.seconds > 142
+        ? '① WASD나 스틱으로 이동해 봐!'
+        : frame.seconds > 135
+          ? '② 화면을 드래그해서 특별한 동작을 찾아봐!'
+          : frame.seconds > 125
+            ? '③ 조준선이 청록색이면 스캔! 일반 주민은 피하세요.'
+            : info
+  }
   if (state.role === 'hide') {
     const alive = frame.actors.some((a) => a[0] === state.me)
     info = alive
       ? '빨간 탐정을 피해 주민처럼 움직여 봐!'
       : '들켰어요! 탐정 시점으로 관전 중'
+    if (alive && frame.sheltered)
+      info =
+        frame.charge >= 50
+          ? '시야 차단 · 지금 미리 하기 가능!'
+          : '시야 차단 · 벽 뒤에 숨었어요!'
+    $('#hint').classList.toggle('safe', alive && frame.sheltered)
     $('#control').hidden = !alive
     $('#charge').textContent =
       moves[frame.chosen] + ' · ' + frame.clue + '초 후'

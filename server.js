@@ -1,3 +1,4 @@
+import { visible, clearance, inside } from './public/museum.js'
 import { constrain, scan, separate, moves, zones } from './public/rules.js'
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
@@ -11,6 +12,7 @@ for (const name of [
   'app.js',
   'world.js',
   'rules.js',
+  'museum.js',
   'style.css',
 ])
   assets.set(name, readFileSync(new URL('public/' + name, import.meta.url)))
@@ -49,6 +51,7 @@ function sync(r) {
       token: p.token,
       host: p === r.host,
       solo: r.solo,
+      indoor: r.indoor,
       phase: r.phase,
       names: r.players.map((q) => q.name),
       role: p === r.detective ? 'find' : p === r.host ? 'watch' : 'hide',
@@ -100,12 +103,41 @@ function leave(p) {
   }
   sync(r)
 }
+function freeSpot() {
+  for (;;) {
+    const x = randomInt(-580, 1381),
+      y = randomInt(-270, 819)
+    const p = inside({ x, y }, 31)
+    if (p.x === x && p.y === y) return p
+  }
+}
 function target(a) {
+  if (a.indoor) {
+    for (let i = 0; i < 14; i++) {
+      const angle = Math.random() * Math.PI * 2,
+        len = randomInt(120, 430)
+      const dx = Math.cos(angle) * len,
+        dy = Math.sin(angle) * len
+      if (clearance(a, dx, dy, 1, 16) < 1) continue
+      a.tx = a.x + dx
+      a.ty = a.y + dy
+      a.change = Math.ceil(len / 5) + randomInt(1, 17)
+      return
+    }
+    a.tx = a.x
+    a.ty = a.y
+    a.change = 8
+    return
+  }
   a.tx = randomInt(-250, 1051)
   a.ty = randomInt(-100, 650)
   a.change = randomInt(35, 105)
 }
 function carrot(a) {
+  if (a.indoor) {
+    const { x, y } = freeSpot()
+    return [x, y]
+  }
   const [x, y] = [
     a.x < 400 ? randomInt(650, 1030) : randomInt(-230, 150),
     randomInt(-80, 630),
@@ -125,14 +157,22 @@ function start(r) {
     phase: 'play',
     beam: null,
     started: Date.now(),
-    hunter: { id: -1, x: 400, y: 439, tx: 400, ty: 439, angle: Math.PI },
+    hunter: {
+      indoor: r.indoor,
+      id: -1,
+      x: r.indoor ? 455 : 400,
+      y: r.indoor ? 479 : 439,
+      tx: r.indoor ? 455 : 400,
+      ty: r.indoor ? 479 : 439,
+      angle: Math.PI,
+    },
     total: hidden.length,
     found: 0,
     miss: 0,
     next: 0,
-    end: Date.now() + seconds * 1000,
+    end: Date.now() + (r.indoor ? 240 : seconds) * 1000,
   })
-  const count = Math.max(24, hidden.length + 15)
+  const count = Math.max(r.indoor ? 38 : 24, hidden.length + 15)
   const spots = Array.from({ length: count }, (_, i) => i)
   const cols = Math.ceil(Math.sqrt(count * 1.6))
   r.actors = spots.map((id) => {
@@ -143,6 +183,15 @@ function start(r) {
         -115 + ((Math.floor(id / cols) + 0.5) * 778) / Math.ceil(count / cols),
       ),
       auto: true,
+    }
+    if (r.indoor) {
+      Object.assign(
+        a,
+        id < 8
+          ? { x: [120, 220, 310, 480, 580, 720, 880, 975][id], y: 200 }
+          : freeSpot(),
+        { indoor: true },
+      )
     }
     constrain(a)
     target(a)
@@ -180,7 +229,7 @@ function tick(r, now) {
       dy = a.ty - a.y
     const dist = Math.hypot(dx, dy)
     // Steer toward a tangent when a long walk would run into a planter.
-    if (dist > 52)
+    if (!a.indoor && dist > 52)
       for (const [x, y, r] of zones) {
         const vx = x - a.x,
           vy = y - a.y
@@ -234,7 +283,10 @@ function tick(r, now) {
     const a = p.actor
     send(p, {
       type: 'frame',
-      actors,
+      actors:
+        r.indoor && (!a || a.caught)
+          ? actors.filter(([, x, y]) => visible(r.hunter, { x, y }))
+          : actors,
       hunter: [
         -1,
         Math.round(r.hunter.x),
@@ -243,6 +295,7 @@ function tick(r, now) {
         r.hunter.angle,
       ],
       beam: r.beam?.until > now ? r.beam : null,
+      sheltered: !!(r.indoor && a && !a.caught && !visible(r.hunter, a)),
       chosen: a?.chosen,
       charge: a
         ? Math.max(
@@ -286,7 +339,14 @@ function handle(ws, m, ip) {
         code = String(randomInt(100000, 1000000))
       } while (rooms.has(code))
       user = { name: solo ? '나' : '선생님' }
-      r = { code, host: user, players: [], solo, phase: 'lobby' }
+      r = {
+        code,
+        host: user,
+        players: [],
+        solo,
+        indoor: !solo || m.map === 'museum',
+        phase: 'lobby',
+      }
       rooms.set(code, r)
     } else {
       r = rooms.get(m.code)
@@ -350,7 +410,7 @@ function handle(ws, m, ip) {
     if (
       !Number.isFinite(m.yaw) ||
       !Number.isFinite(m.pitch) ||
-      m.pitch < 0.025 ||
+      m.pitch < (r.indoor ? -0.38 : 0.025) ||
       m.pitch > 0.68
     )
       return
@@ -386,6 +446,12 @@ function handle(ws, m, ip) {
   if (m.cmd === 'perform' && a.special && now >= a.clue - a.period * 0.5)
     a.clue = now
   if (m.cmd === 'move' && Number.isFinite(m.x) && Number.isFinite(m.y)) {
+    if (a.indoor) {
+      const dest = inside({ x: m.x, y: m.y })
+      a.tx = dest.x
+      a.ty = dest.y
+      return
+    }
     a.tx = Math.min(1058, Math.max(-258, m.x))
     a.ty = Math.min(652, Math.max(-104, m.y))
   }

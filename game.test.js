@@ -152,7 +152,15 @@ test('a full class gets one detective, 29 runners and a spectator host', async (
   const hidden = roles.filter((m) => m.role === 'hide')
   assert.equal(new Set(hidden.map((m) => m.me)).size, 29)
   const frames = await Promise.all(students.map((s) => s.next('frame')))
-  assert.ok(frames.every((m) => m.total === 29 && m.actors.length === 44))
+  assert.ok(
+    frames.every(
+      (m, i) =>
+        m.total === 29 &&
+        (roles[i + 1].role === 'find'
+          ? m.actors.length < 44
+          : m.actors.length === 44),
+    ),
+  )
 })
 
 test('scan hits nearest visible robot and respects cover, pitch and distance', () => {
@@ -180,4 +188,64 @@ test('hunter cannot cross a runner, even when pushing against a boundary', () =>
     assert.ok(runner.x - hunter.x > 35.9)
     assert.ok(runner.x <= 1058)
   }
+})
+
+import { halls, inside, visible, elevation } from './public/museum.js'
+const at = (x, z) => ({ x: 400 + x * 20, y: 274 + z * 20, indoor: true })
+test('all eight stores and both upper garden routes are connected on foot', () => {
+  const queue = [[7, 11]],
+    seen = new Set()
+  for (let i = 0; i < queue.length; i++) {
+    const [x, z] = queue[i]
+    const key = x + ',' + z
+    if (seen.has(key)) continue
+    seen.add(key)
+    for (const [dx, dz] of [
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+      [0, -1],
+    ]) {
+      const a = at(x + dx, z + dz),
+        b = inside({ ...a })
+      if (a.x === b.x && a.y === b.y && !seen.has([x + dx, z + dz].join(',')))
+        queue.push([x + dx, z + dz])
+    }
+  }
+  assert.equal(halls.length, 8)
+  for (const h of halls)
+    assert.ok(seen.has([h.x, h.side * (h.depth + 3)].join(',')), h.name)
+  for (const z of [10, -10])
+    for (let x = -35; x <= -18; x++) assert.ok(seen.has([x, z].join(',')))
+  assert.equal(elevation(-32), 4)
+  assert.equal(elevation(-26), 2)
+  assert.equal(elevation(-20), 0)
+})
+test('bookcases block movement, sight and scans, ramp supports uphill scanning', () => {
+  const a = at(-47, -17),
+    b = at(-47, -25)
+  assert.equal(visible(a, b), false)
+  assert.ok(scan(a, [b], 0, 0.2).blocked)
+  for (let i = 0; i < 40; i++) {
+    a.y -= 5
+    inside(a)
+  }
+  assert.ok(a.y > at(-47, -21).y)
+  const h = at(-19, 10),
+    t = at(-34, 8.8)
+  assert.equal(scan(h, [t], Math.PI / 2, -0.1).target, t)
+})
+test('museum practice uses long round and filters hidden robots', async (t) => {
+  const { open } = await setup(t)
+  const s = await open()
+  s.send('solo', { map: 'museum' })
+  assert.equal((await s.next('room')).indoor, true)
+  const m = await s.next('frame')
+  assert.ok(m.seconds > 230)
+  assert.ok(m.actors.length > 0 && m.actors.length < 38)
+  assert.ok(
+    m.actors.every(([, x, y]) =>
+      visible({ x: m.hunter[1], y: m.hunter[2] }, { x, y }),
+    ),
+  )
 })

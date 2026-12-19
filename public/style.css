@@ -584,3 +584,8 @@ dialog {
     max-width: 58vw;
   }
 }
+#hint.safe {
+  background: #065748ed;
+  color: #bcffdb;
+  border-color: #53ffbe;
+}

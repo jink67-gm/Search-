@@ -1,3 +1,4 @@
+import { elevation, walls, halls, clearance, visible } from './museum.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from './rounded.js'
 import { zones, aimCamera, scan } from './rules.js'
@@ -496,6 +497,205 @@ function town(scene) {
   }
   p.bake()
 }
+function museum(scene) {
+  const p = part(scene),
+    { box, cyl, ball } = p
+  const navy = 0x253454,
+    brass = 0xe19a42,
+    milk = 0xfff6dd
+  function sign(text, x, y, z, w, h, rot = 0) {
+    const canvas = document.createElement('canvas')
+    canvas.width = 512
+    canvas.height = 128
+    const c = canvas.getContext('2d')
+    c.fillStyle = '#fff7dd'
+    c.font = 'bold 80px sans-serif'
+    c.textAlign = 'center'
+    c.fillText(text, 256, 94, 488)
+    const map = new T.CanvasTexture(canvas)
+    map.colorSpace = T.SRGBColorSpace
+    const obj = new T.Mesh(
+      new T.PlaneGeometry(w, h),
+      new T.MeshBasicMaterial({ map, transparent: true }),
+    )
+    obj.position.set(x, y, z)
+    obj.rotation.y = rot
+    p.g.add(obj)
+  }
+  for (let x = -51; x < 52; x += 2)
+    for (let z = -29; z < 30; z += 2) {
+      if (x > -32 && x < -20) continue
+      const aisle = Math.abs(z) < 12 && x < 33
+      const color = x < -32 ? 0xdba671 : aisle ? 0xffefd8 : 0xe7e2d4
+      box(color, x, elevation(x) - 0.08, z, 1.989, 0.16, 1.989)
+    }
+  // A continuous sloping surface with transverse treads.
+  for (const s of [-1, 1]) {
+    const z = s * 10
+    box(navy, -26, 1.88, z, 12.75, 0.19, 8.1).z = -Math.atan(1 / 3)
+    for (let j = 0; j < 30; j++) {
+      const x = -31.8 + j * 0.4
+      box(0xa8b5c5, x, elevation(x) - 0.044, z, 0.406, 0.084, 7.99).z =
+        -Math.atan(1 / 3)
+    }
+    for (const k of [-1, 1])
+      box(0xffc339, -26, 2.01, z + k * 3.55, 12.67, 0.04, 0.22).z = -Math.atan(
+        1 / 3,
+      )
+    box(navy, -25, 7.2, z, 0.35, 1.7, 8)
+    sign('2F  ↑  정원', -24.8, 7.2, z, 6, 1.45, Math.PI / 2)
+    sign('1F  ↓  광장', -25.2, 7.2, z, 6, 1.45, -Math.PI / 2)
+  }
+  box(0xeee0c8, 0, 13.2, 0, 105, 0.4, 61)
+  for (let x = -48; x < 52; x += 8) {
+    box(0xb4aa9c, x, 12.7, 0, 0.32, 0.66, 60)
+    for (let z = -25; z < 30; z += 10) box(0xfffefe, x, 12.6, z, 4, 0.45, 1.4)
+  }
+  // Skylight over the main concourse
+  box(0x85d8fc, 5, 12.15, 0, 48, 0.35, 23)
+  for (let x = -19; x <= 29; x += 4) box(milk, x, 11.8, 0, 0.24, 0.55, 23)
+  for (let z = -11; z <= 11; z += 5.5) box(milk, 5, 11.8, z, 48, 0.65, 0.25)
+  for (const b of walls) {
+    const x = X(b.x),
+      z = Z(b.y),
+      w = b.w / 10,
+      d = b.d / 10,
+      base = elevation(x),
+      color = b.paint
+    if (b.kind === 'wall' || b.kind === 'ramp' || b.kind === 'front') {
+      box(milk, x, 6.45, z, w, 13, d)
+      box(navy, x, base + 0.25, z, w + 0.07, 0.5, d + 0.07)
+      box(brass, x, base + 1, z, w + 0.09, 0.12, d + 0.09)
+      if (b.kind === 'front') {
+        box(0x315371, x, base + 2.48, z, w + 0.05, 3.8, d + 0.06)
+        for (let j = 0.35; j < w; j += 1.8)
+          box(brass, x - w / 2 + j, base + 2.5, z, 0.1, 4, 1.19)
+        box(color, x, base + 4.86, z, w + 0.07, 0.84, 1.4)
+      } else if (b.kind === 'ramp') {
+        box(0x337881, x, 3.7, z, w + 0.06, 6.6, d + 0.06)
+        box(brass, x, 7, z, w + 0.11, 0.22, d + 0.11)
+      } else box(color, x, base + 6, z, w + 0.04, 0.42, d + 0.04)
+      continue
+    }
+    if (b.kind === 'pier') {
+      box(milk, x, 6.5, z, w, 13, d)
+      for (let j = 0; j < 10; j++)
+        box(
+          j === 9 ? brass : 0x9f6951,
+          x,
+          base + 0.11 + j * 0.22,
+          z,
+          2,
+          0.188,
+          2,
+        )
+      box(navy, x, 10, z, 2.6, 0.6, 2.6)
+      continue
+    }
+    if (b.kind === 'tree') {
+      cyl(0x956551, x, base + 0.65, z, 2, 1.3, 0.86)
+      cyl(0x754939, x, base + 2, z, 0.44, 3)
+      ball(0x299973, x, base + 3.6, z, 2, 1.95, 2, 12)
+      ball(0x74c952, x - 0.7, base + 4.6, z, 1.34)
+      for (let j = 0; j < 8; j++)
+        ball(
+          0x50b557,
+          x + Math.cos(j) * 1.14,
+          base + 1.67,
+          z + Math.sin(j) * 1.14,
+          0.83,
+        )
+      continue
+    }
+    if (b.kind === 'clock') {
+      cyl(navy, x, 0.5, z, 2.5, 1, 1, 32)
+      cyl(brass, x, 1, z, 2.45, 0.18)
+      box(0x166977, x, 4.2, z, 3.65, 7, 3.65)
+      for (const y of [1.4, 4.35, 7.8]) box(brass, x, y, z, 4.12, 0.25, 4.12)
+      cyl(navy, x, 8.88, z, 3.3, 2, 0.02, 4).y = Math.PI / 4
+      ball(brass, x, 10, z, 0.38)
+      for (let i = 0; i < 4; i++) {
+        const f = part(p.g)
+        f.g.rotation.y = (i * Math.PI) / 2
+        f.cyl(brass, 0, 6, 1.87, 1.54, 0.18, 1, 32).x = Math.PI / 2
+        f.cyl(milk, 0, 6, 1.98, 1.37, 0.12, 1, 32).x = Math.PI / 2
+        f.box(navy, 0.41, 6.28, 2.08, 0.12, 1.13, 0.08).z = -1
+        f.box(navy, -0.24, 6.25, 2.08, 0.14, 0.81, 0.08).z = 0.78
+        for (let j = 0; j < 12; j++)
+          f.ball(
+            navy,
+            1.18 * Math.sin((j * Math.PI) / 6),
+            6 + 1.18 * Math.cos((j * Math.PI) / 6),
+            2.07,
+            0.075,
+          )
+        f.bake()
+      }
+      continue
+    }
+    const tall = b.kind === 'stall'
+    box(color, x, base + 1.85, z, w, 3.7, d)
+    box(navy, x, base + 0.27, z, w + 0.08, 0.54, d + 0.08)
+    box(brass, x, base + 3.77, z, w + 0.15, 0.2, d + 0.15)
+    if (tall) {
+      for (let j = 0; j < 10; j++)
+        box(
+          j % 2 ? milk : color,
+          x + w * ((j + 0.5) / 10 - 0.5),
+          base + 4,
+          z,
+          w / 10,
+          0.54,
+          d + 1,
+        )
+    }
+    for (const s of [-1, 1]) {
+      const side = z + s * (d / 2 + 0.06)
+      if (tall) {
+        box(navy, x, base + 2.1, side, w * 0.9, 2, 0.14)
+        sign(
+          'CAFE',
+          x,
+          base + 2.2,
+          side + s * 0.09,
+          w * 0.65,
+          1.45,
+          s === 1 ? 0 : Math.PI,
+        )
+      } else {
+        for (let j = 0; j < 3; j++) {
+          box(0xe7ad6e, x, base + 0.7 + j, side, w, 0.1, 0.28)
+          for (let k = 0; k < w - 1; k++)
+            box(
+              [color, 0xfab743, 0x29bdce, 0xff785f, milk][(j + k) % 5],
+              x - w / 2 + 0.85 + k,
+              base + 1.19 + j,
+              side,
+              0.76,
+              0.8,
+              0.24,
+            )
+        }
+      }
+    }
+  }
+  for (const h of halls) {
+    const { x, side: s, paint } = h,
+      z = s * h.depth,
+      y = elevation(x)
+    for (const k of [-1, 1]) box(paint, x + k * 3, y + 2.5, z, 0.36, 5, 1.6)
+    box(paint, x, y + 5, z, 7.5, 1.8, 1.71)
+    sign(h.name, x, y + 5, z - s * 0.88, 6, 1.63, s > 0 ? Math.PI : 0)
+    box(paint, x, y + 0.018, z, 5.8, 0.03, 4)
+    box(milk, x, y + 7, z, 10, 0.35, 3)
+  }
+  for (const s of [-1, 1]) {
+    box(brass, 5, 0.012, 9 * s, 47, 0.02, 0.21)
+    box(0x138f96, 5, 0.015, 9.32 * s, 47, 0.025, 0.38)
+  }
+  p.bake()
+  return p.g
+}
 export function createWorld(canvas, send) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true })
   if (!gl) throw Error('WebGL2 unavailable')
@@ -525,7 +725,10 @@ export function createWorld(canvas, send) {
   sun.shadow.bias = -0.00035
   sun.shadow.normalBias = 0.025
   scene.add(sun)
-  town(scene)
+  const plaza = new T.Group()
+  scene.add(plaza)
+  town(plaza)
+  let building
   // The town and plaza cast static shadows. Characters use contact shadows.
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
@@ -599,6 +802,13 @@ export function createWorld(canvas, send) {
     }
     data = null
     active = state
+    const indoor = !!state?.indoor
+    if (indoor && !building) building = museum(scene)
+    if (building) building.visible = indoor
+    plaza.visible = !indoor
+    scene.fog.density = indoor ? 0.012 : 0.024
+    sun.castShadow = !indoor
+    renderer.shadowMap.needsUpdate = true
     wasMoving = false
     keys.clear()
     drag = null
@@ -668,7 +878,22 @@ export function createWorld(canvas, send) {
       camera,
     )
     if (active.role === 'find') return fire()
-    const v = ray.ray.intersectPlane(ground, new T.Vector3())
+    // Select the nearest valid patch of the lower floor, slope or upper floor.
+    const patches = active.indoor
+      ? [
+          ground,
+          new T.Plane(new T.Vector3(1, 3, 0), 20).normalize(),
+          new T.Plane(new T.Vector3(0, 1, 0), -4),
+        ]
+      : [ground]
+    const v = patches
+      .map((plane) => ray.ray.intersectPlane(plane, new T.Vector3()))
+      .filter(
+        (q) => q && (!active.indoor || Math.abs(q.y - elevation(q.x)) < 0.01),
+      )
+      .sort(
+        (a, b) => a.distanceTo(camera.position) - b.distanceTo(camera.position),
+      )[0]
     if (v) send('move', { x: 400 + 20 * v.x, y: 274 + 20 * v.z })
   }
   canvas.oncontextmenu = (e) => e.preventDefault()
@@ -698,7 +923,7 @@ export function createWorld(canvas, send) {
       active.role === 'find'
         ? T.MathUtils.clamp(
             drag.pitch + dy * (zoom ? 0.0016 : 0.003),
-            0.025,
+            active.indoor ? -0.38 : 0.025,
             0.68,
           )
         : T.MathUtils.clamp(drag.pitch - dy * 0.005, 0.1, 0.78)
@@ -731,20 +956,39 @@ export function createWorld(canvas, send) {
     const c = document.querySelector('#radar')?.getContext('2d')
     if (!c) return
     c.clearRect(0, 0, 200, 116)
+    const scale = active.indoor ? 1.87 : 2.85
+    if (active.indoor) {
+      c.fillStyle = '#98cce0'
+      for (const b of walls)
+        c.fillRect(
+          100 + X(b.x - b.w) * scale,
+          58 + Z(b.y - b.d) * scale,
+          (b.w * scale) / 10,
+          (b.d * scale) / 10,
+        )
+    }
     function point(x, z, r, col) {
       c.fillStyle = col
       c.beginPath()
-      c.arc(100 + x * 2.85, 58 + z * 2.85, r, 0, 2 * Math.PI)
+      c.arc(100 + x * scale, 58 + z * scale, r, 0, 2 * Math.PI)
       c.fill()
     }
-    for (const [x, y, r] of zones) point(X(x), Z(y), r / 7, '#73b6a0')
+    if (!active.indoor)
+      for (const [x, y, r] of zones) point(X(x), Z(y), r / 7, '#73b6a0')
+    const shown = (o) =>
+      !active.indoor ||
+      visible(
+        { x: 400 + 20 * pos.x, y: 274 + 20 * pos.z },
+        { x: 400 + 20 * o.position.x, y: 274 + 20 * o.position.z },
+      )
     for (const [id, o] of models)
-      if (o.visible && id !== -1)
+      if (o.visible && id !== -1 && shown(o))
         point(o.position.x, o.position.z, 2.55, '#ffe6a1')
-    point(X(data.hunter[1]), Z(data.hunter[2]), 4.5, '#ff5567')
+    if (shown(model(-1)))
+      point(X(data.hunter[1]), Z(data.hunter[2]), 4.5, '#ff5567')
     if (data.carrot) point(X(data.carrot[0]), Z(data.carrot[1]), 5, '#ff8b23')
     c.save()
-    c.translate(100 + pos.x * 2.85, 58 + pos.z * 2.85)
+    c.translate(100 + pos.x * scale, 58 + pos.z * scale)
     c.rotate(-yaw)
     c.fillStyle = '#43ffff'
     c.beginPath()
@@ -764,6 +1008,7 @@ export function createWorld(canvas, send) {
           k = 1 - Math.exp(-dt * 16)
         o.position.x += (x - o.position.x) * k
         o.position.z += (z - o.position.z) * k
+        o.position.y = active.indoor ? elevation(o.position.x) : 0
         o.rotation.y +=
           Math.atan2(
             Math.sin(angle - o.rotation.y),
@@ -802,10 +1047,18 @@ export function createWorld(canvas, send) {
       send('halt')
     }
     if (active.role === 'find') {
-      const h = { x: 400 + pos.x * 20, y: 274 + pos.z * 20 }
+      const h = {
+        indoor: active.indoor,
+        x: 400 + pos.x * 20,
+        y: 274 + pos.z * 20,
+      }
       const cam = aimCamera(h, yaw)
-      camera.position.set(X(cam.x), 3.5, Z(cam.y))
-      camera.lookAt(X(cam.x) + cam.dx, 3.5 - Math.tan(pitch), Z(cam.y) + cam.dy)
+      camera.position.set(X(cam.x), 3.5 + pos.y, Z(cam.y))
+      camera.lookAt(
+        X(cam.x) + cam.dx,
+        3.5 + pos.y - Math.tan(pitch),
+        Z(cam.y) + cam.dy,
+      )
       own.rotation.y = yaw + Math.PI
       const targets = data.actors.map(([id]) => {
         const v = model(id).position
@@ -816,20 +1069,34 @@ export function createWorld(canvas, send) {
         .querySelector('#reticle')
         .classList.toggle('locked', !!hit.target && !data.cooldown)
     } else {
-      const distance = camera.aspect < 0.85 ? 6.5 : 5.35
+      let distance = camera.aspect < 0.85 ? 6.5 : 5.35
+      if (active.indoor)
+        distance =
+          clearance(
+            { x: 400 + 20 * pos.x, y: 274 + 20 * pos.z },
+            s,
+            c,
+            distance * 20,
+            6,
+          ) / 20
       // Lift the camera smoothly when the fountain is between it and the player.
       const along = -(pos.x * s + pos.z * c),
         across = Math.abs(pos.x * c - pos.z * s)
-      const lift =
-        (1 - T.MathUtils.smoothstep(across, 0.6, 2)) *
-        T.MathUtils.smoothstep(along, 1, 3) *
-        (1 - T.MathUtils.smoothstep(along, distance, distance + 1.5))
+      const lift = active.indoor
+        ? 0
+        : (1 - T.MathUtils.smoothstep(across, 0.6, 2)) *
+          T.MathUtils.smoothstep(along, 1, 3) *
+          (1 - T.MathUtils.smoothstep(along, distance, distance + 1.5))
       camera.position.set(
         pos.x + s * distance,
-        1.63 + distance * Math.tan(pitch) + lift * 3,
+        pos.y + Math.min(7.6, 1.63 + distance * Math.tan(pitch) + lift * 3),
         pos.z + c * distance,
       )
-      camera.lookAt(pos.x - 3 * s, 1.68 - 3 * Math.tan(pitch), pos.z - 3 * c)
+      camera.lookAt(
+        pos.x - 3 * s,
+        pos.y + 1.68 - 3 * Math.tan(pitch),
+        pos.z - 3 * c,
+      )
     }
     for (const obj of models.values()) {
       if (!obj.visible) continue
@@ -838,11 +1105,15 @@ export function createWorld(canvas, send) {
       obj.children[1].visible =
         obj === own || dx * s + dz * c < 0.9 || Math.abs(dx * c - dz * s) > 1.17
     }
+    if (active.indoor && camera.position.distanceTo(own.position) < 3.85)
+      own.children[1].visible = false
     root.visible = !!data.carrot && follow.visible && follow !== model(-1)
     if (root.visible) {
       root.position.set(
         X(data.carrot[0]),
-        1.2 + Math.sin(t * 3) * 0.18,
+        (active.indoor ? elevation(X(data.carrot[0])) : 0) +
+          1.2 +
+          Math.sin(t * 3) * 0.18,
         Z(data.carrot[1]),
       )
       root.rotation.z = 0.42
@@ -855,13 +1126,13 @@ export function createWorld(canvas, send) {
       if (o.visible)
         o.position.set(
           X(burst.x) + Math.cos(i * 2.4) * age * 2,
-          1.4 + age * (i % 5) - age * age * 2,
+          burst.height + age * (i % 5) - age * age * 2,
           Z(burst.y) + Math.sin(i * 2.4) * age * 2,
         )
     }
     if (beam.visible) {
       const a = model(-1).position.clone()
-      a.y = 1.5
+      a.y += 1.5
       const b = new T.Vector3(X(burst.x), burst.height, Z(burst.y))
       beam.position.copy(a).lerp(b, 0.5)
       beam.scale.y = a.distanceTo(b)

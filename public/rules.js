@@ -1,3 +1,4 @@
+import { elevation, inside, clearance, visible } from './museum.js'
 export const zones = [
   [400, 274, 48, 64],
   ...[-1, 1].flatMap((side) => [
@@ -21,6 +22,7 @@ export const moves = {
   spin: '한 바퀴',
 }
 export function constrain(a, pad = 18) {
+  if (a.indoor) return inside(a, pad)
   a.x = Math.min(1058, Math.max(-258, a.x))
   a.y = Math.min(652, Math.max(-104, a.y))
   for (const [x, y, r] of zones) {
@@ -39,12 +41,17 @@ export function constrain(a, pad = 18) {
 export function aimCamera(h, yaw) {
   const s = Math.sin(yaw),
     c = Math.cos(yaw)
-  return { x: h.x + 90 * s + 24 * c, y: h.y + 90 * c - 24 * s, dx: -s, dy: -c }
+  const x = 90 * s + 24 * c,
+    y = 90 * c - 24 * s
+  const f = h.indoor ? clearance(h, x, y, 1, 6) : 1
+  return { x: h.x + x * f, y: h.y + y * f, dx: -s, dy: -c, f }
 }
 export function scan(h, actors, yaw, pitch) {
   const cam = aimCamera(h, yaw)
   const slope = Math.tan(pitch)
-  let distance = Math.min(radius + 90, 70 / slope),
+  const floor = (x) => (h.indoor ? 20 * elevation((x - 400) / 20) : 0)
+  const eye = 70 + floor(h.x)
+  let distance = radius + 90 * cam.f,
     target = null,
     blocked = false
   function intersect(x, y, r, height, obj) {
@@ -54,22 +61,54 @@ export function scan(h, actors, yaw, pitch) {
       side = a * cam.dy - b * cam.dx
     if (Math.abs(side) > r) return
     const chord = Math.sqrt(r * r - side * side)
-    const near = Math.max(forward - chord, (70 - height) / slope, 0)
+    const base = floor(x)
+    const near = Math.max(forward - chord, 0)
+    const far = Math.min(forward + chord, distance)
+    if (eye - near * slope < base && eye - far * slope < base) return
+    if (eye - near * slope > base + height && eye - far * slope > base + height)
+      return
     if (near > forward + chord || near >= distance) return
     distance = near
     target = obj
     blocked = !obj
   }
-  for (const [x, y, r, height] of zones) intersect(x, y, r, height ?? 30, null)
+  // Clip the ray against each linear section of the floor.
+  const cuts = [0, distance]
+  if (h.indoor && cam.dx)
+    for (const edge of [-240, 0]) {
+      const d = (edge - cam.x) / cam.dx
+      if (d > 0 && d < distance) cuts.push(d)
+    }
+  cuts.sort((a, b) => a - b)
+  const gap = (d) => eye - d * slope - floor(cam.x + d * cam.dx)
+  for (let i = 1; i < cuts.length; i++) {
+    const a = cuts[i - 1],
+      b = cuts[i]
+    if (gap(b) <= 0) {
+      distance = a + ((b - a) * gap(a)) / (gap(a) - gap(b))
+      break
+    }
+  }
+  if (h.indoor) {
+    const end = clearance(cam, cam.dx, cam.dy, distance)
+    blocked = end < distance
+    distance = end
+  } else
+    for (const [x, y, r, height] of zones)
+      intersect(x, y, r, height ?? 30, null)
   for (const a of actors)
-    if (!a.caught && (a.x - h.x) * cam.dx + (a.y - h.y) * cam.dy > 0)
+    if (
+      (!h.indoor || visible(h, a)) &&
+      !a.caught &&
+      (a.x - h.x) * cam.dx + (a.y - h.y) * cam.dy > 0
+    )
       intersect(a.x, a.y, 17, 54, a)
   return {
     target,
     blocked,
     x: cam.x + cam.dx * distance,
     y: cam.y + cam.dy * distance,
-    height: (70 - slope * distance) / 20,
+    height: (eye - slope * distance) / 20,
   }
 }
 
