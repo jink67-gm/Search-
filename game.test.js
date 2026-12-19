@@ -235,19 +235,23 @@ test('bookcases block movement, sight and scans, ramp supports uphill scanning',
     t = at(-34, 8.8)
   assert.equal(scan(h, [t], Math.PI / 2, -0.1).target, t)
 })
-test('museum practice uses long round and filters hidden robots', async (t) => {
+test('museum practice keeps all robot IDs across movement and occlusion', async (t) => {
   const { open } = await setup(t)
   const s = await open()
   s.send('solo', { map: 'museum' })
   assert.equal((await s.next('room')).indoor, true)
   const m = await s.next('frame')
   assert.ok(m.seconds > 230)
-  assert.ok(m.actors.length > 0 && m.actors.length < 38)
-  assert.ok(
-    m.actors.every(([, x, y]) =>
-      visible({ x: m.hunter[1], y: m.hunter[2] }, { x, y }),
-    ),
-  )
+  const ids = m.actors.map(([id]) => id)
+  assert.equal(new Set(ids).size, 38)
+  s.send('move', { x: 455, y: 600 })
+  for (let i = 0; i < 8; i++) {
+    const next = await s.next('frame')
+    assert.deepEqual(
+      next.actors.map(([id]) => id),
+      ids,
+    )
+  }
 })
 
 test('host controls, student permissions, PIN-free invitation and token revocation', async (t) => {
@@ -300,4 +304,37 @@ test('host controls, student permissions, PIN-free invitation and token revocati
   await configure('locked', false)
   extra.send('join', { code, name: '별' })
   assert.equal((await extra.next('room')).host, false)
+})
+
+test('solo hiding has no hunter, deadline or scans and supports actions, calm and resume', async (t) => {
+  const { open } = await setup(t)
+  for (const map of ['museum', 'tutorial']) {
+    const s = await open()
+    s.send('solo', { role: 'hide', map })
+    const room = await s.next('room')
+    assert.equal(room.role, 'hide')
+    assert.equal(room.detective, undefined)
+    const m = await s.next('frame')
+    assert.equal(m.hunter, null)
+    assert.equal(m.seconds, null)
+    assert.equal(m.carrot.length, 2)
+    assert.equal(m.actors.length, map === 'museum' ? 38 : 24)
+    s.send('scan', { yaw: 0, pitch: 0.1 })
+    s.send('calm')
+    const delayed = await s.next('frame', (f) => !f.calm)
+    assert.ok(delayed.clue >= m.clue + 9)
+    assert.equal(delayed.beam, null)
+    const move = room.choices[1]
+    s.send('choose', { move })
+    s.send('perform')
+    const active = await s.next('frame', (f) =>
+      f.actors.some(([id, , , act]) => id === room.me && act === move),
+    )
+    assert.equal(active.calm, 1)
+    const resumed = await open()
+    resumed.send('resume', { code: room.code, token: room.token })
+    assert.equal((await resumed.next('room')).me, room.me)
+    assert.equal((await resumed.next('frame')).hunter, null)
+    resumed.send('leave')
+  }
 })

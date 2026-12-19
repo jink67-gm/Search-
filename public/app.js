@@ -1,3 +1,4 @@
+import { settings, toggle, setPlaying, cue } from './audio.js'
 import qrcode from './qr.js'
 import { area } from './museum.js'
 import { createWorld } from './world.js'
@@ -19,38 +20,44 @@ const dialog = $('dialog'),
 let socket,
   state,
   frame,
-  sound = localStorage.sound !== 'off',
-  audio,
   previous,
   toast = '',
   until = 0
-function tone(freq = 520) {
-  if (!sound || !window.AudioContext) return
-  audio ??= new AudioContext()
-  const osc = audio.createOscillator(),
-    vol = audio.createGain()
-  osc.type = 'triangle'
-  osc.frequency.value = freq
-  vol.gain.setValueAtTime(0.12, audio.currentTime)
-  vol.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.16)
-  osc.connect(vol).connect(audio.destination)
-  osc.start()
-  osc.stop(audio.currentTime + 0.18)
-}
 function speaker() {
-  $('#sound').innerHTML =
-    '<svg viewBox="0 0 24 24"><path d="M2 9h4l6-5v16l-6-5H2z"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="' +
-    (sound ? 'M16 8q4 4 0 8m3-11q7 7 0 14' : 'M16 9l6 6m0-6-6 6') +
-    '"/></svg>'
-  $('#sound').ariaLabel = sound ? '소리 끄기' : '소리 켜기'
+  const enabled = settings.sound || settings.music
+  for (const button of document.querySelectorAll('#sound, #playSound')) {
+    button.innerHTML =
+      '<svg viewBox="0 0 24 24"><path d="M2 9h4l6-5v16l-6-5H2z"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="' +
+      (enabled ? 'M16 8q4 4 0 8m3-11q7 7 0 14' : 'M16 9l6 6m0-6-6 6') +
+      '"/></svg>'
+    button.ariaLabel = button.title = '소리 설정'
+    button.onclick = soundPanel
+  }
+}
+function soundPanel() {
+  show(
+    '<h2>소리 설정</h2><div class="stack"><button id="musicToggle"></button><button id="fxToggle"></button></div>',
+  )
+  for (const [id, key, label] of [
+    ['#musicToggle', 'music', '배경 음악'],
+    ['#fxToggle', 'sound', '효과음'],
+  ]) {
+    const button = $(id)
+    function refresh() {
+      button.textContent = label + (settings[key] ? ' · 켜짐' : ' · 꺼짐')
+      button.classList.toggle('gold', settings[key])
+      button.setAttribute('aria-pressed', String(settings[key]))
+    }
+    refresh()
+    button.onclick = () => {
+      toggle(key)
+      refresh()
+      speaker()
+      if (key === 'sound') cue('tap')
+    }
+  }
 }
 speaker()
-$('#sound').onclick = () => {
-  sound = !sound
-  localStorage.sound = sound ? 'on' : 'off'
-  speaker()
-  tone()
-}
 function show(html) {
   content.innerHTML = html + '<div role="alert" class="error"></div>'
   if (!dialog.open) dialog.showModal()
@@ -58,7 +65,7 @@ function show(html) {
 }
 $('.close').onclick = () => dialog.close()
 $('#help').onclick = () => {
-  tone()
+  cue('tap')
   show(`<h2>게임 방법</h2><div style="text-align:left">
  <p>① 선생님이 만든 방의 번호 6자리와 별명을 입력해요. 2~30명이 모이면 선생님이 시작해요.</p>
  <p>② 드래그로 둘러보고 바닥을 누르거나 WASD, 방향키로 움직여요. 휴대폰에서는 왼쪽 스틱도 쓸 수 있어요.</p>
@@ -69,7 +76,7 @@ $('#help').onclick = () => {
   $('#ok').onclick = () => dialog.close()
 }
 function entry(teacher) {
-  tone()
+  cue('tap')
   show(`<h2>${teacher ? '선생님 방 만들기' : '학생으로 참가'}</h2><form>
  ${
    teacher
@@ -89,17 +96,41 @@ function entry(teacher) {
 $('#student').onclick = () => entry(false)
 $('#teacher').onclick = () => entry(true)
 $('#solo').onclick = () => {
-  tone()
-  show(
-    '<h2>혼자 연습하기</h2><div class="stack"><button class="gold" id="museum">별빛 쇼핑몰 · 실내 탐험</button><button id="tutorial">구름마을 광장 · 튜토리얼</button></div>',
-  )
-  $('#tutorial').onclick = () => connect({ cmd: 'solo' })
-  $('#museum').onclick = () => connect({ cmd: 'solo', map: 'museum' })
+  cue('tap')
+  show(`<h2>혼자 연습하기</h2>
+    <div class="practiceRoles" role="group" aria-label="역할 선택">
+      <button data-role="find">탐정</button>
+      <button data-role="hide">숨은 로봇</button>
+    </div>
+    <p id="practiceTip" aria-live="polite"></p>
+    <div class="stack"><button class="gold" id="museum">별빛 쇼핑몰 · 실내 탐험</button><button id="tutorial">구름마을 광장 · 튜토리얼</button></div>`)
+  let role
+  const choices = content.querySelectorAll('[data-role]')
+  function select(value) {
+    role = value
+    for (const button of choices)
+      button.setAttribute('aria-pressed', String(button.dataset.role === role))
+    $('#practiceTip').textContent =
+      role === 'find'
+        ? '특별한 동작을 하는 로봇 세 명을 찾아봐!'
+        : '술래와 시간 제한 없이 동작을 연습하고 당근을 모아 봐!'
+  }
+  select('find')
+  for (const button of choices)
+    button.onclick = () => {
+      select(button.dataset.role)
+      cue('tap')
+    }
+  $('#tutorial').onclick = () => connect({ cmd: 'solo', role })
+  $('#museum').onclick = () => connect({ cmd: 'solo', role, map: 'museum' })
 }
 function send(cmd, extra = {}) {
-  if (socket?.readyState === 1) socket.send(JSON.stringify({ cmd, ...extra }))
+  if (socket?.readyState !== 1) return
+  if (cmd === 'scan') cue('scan')
+  socket.send(JSON.stringify({ cmd, ...extra }))
 }
 function reset(msg) {
+  setPlaying(false)
   sessionStorage.removeItem('game')
   socket?.close()
   socket = null
@@ -161,24 +192,24 @@ function connect(data) {
       if ($('#status')) $('#status').textContent = m.text
       toast = m.text
       until = performance.now() + 1600
-      tone(330)
       return
     }
     if (m.type === 'frame') {
       previous = frame
       frame = m
 
-      if (m.found > previous?.found) tone(900)
+      if (m.found > previous?.found) cue('found')
       if (m.collected > previous?.collected) {
         toast = '당근 획득! 다음 동작 +3초'
         until = performance.now() + 1000
-        tone(740)
+        cue('carrot')
       }
       update()
     }
   }
   ws.onclose = (e) => {
     if (ws !== socket) return
+    setPlaying(false)
     if (e.code === 1000 || e.code === 1005)
       return reset('다른 탭에서 접속했거나 연결이 끝났어요.')
     if (sessionStorage.game) {
@@ -361,6 +392,7 @@ function render() {
   world?.setRound(null)
   until = 0
   const { phase, host, code, names, solo, role, detective, result } = state
+  setPlaying(phase === 'play')
   const out =
     '<button id="exit">' + (host && !solo ? '방 닫기' : '나가기') + '</button>'
   if (phase === 'lobby') {
@@ -381,7 +413,7 @@ function render() {
  <div class="list">${result.scores.map((s) => '<span>' + s.name + ' · ' + (s.found ? '발견' : '숨기 성공') + (solo ? '' : ' · 당근 ' + s.collected + '개') + ' · ' + s.points + '점</span>').join('')}</div>
  ${host ? '<button class="gold" id="again">' + (solo ? '다시 연습하기' : '대기실로 돌아가기') + '</button>' : '<p>선생님이 다음 판을 준비하고 있어요.</p>'}${out}</section>`
     if (host) $('#again').onclick = () => send('again')
-    tone(820)
+    cue('finish')
   } else {
     const label =
       role === 'find'
@@ -390,11 +422,13 @@ function render() {
           : '탐정'
         : role === 'watch'
           ? '관전 · ' + detective
-          : '숨은 로봇'
+          : solo
+            ? '연습 · 숨은 로봇'
+            : '숨은 로봇'
     room.innerHTML = `<section id="arena">
       <div class="hud"><strong>${label}</strong> <span id="area"></span><div id="count"></div></div>
       <div id="time"></div>
-      <div id="corner">${host && !solo ? '<div><button id="manage">학생 관리</button><button id="stop">라운드 종료</button></div>' : out}
+      <div id="corner"><div><button id="playSound"></button>${host && !solo ? '<button id="manage">학생 관리</button><button id="stop">라운드 종료</button>' : out}</div>
       <canvas id="radar" width="200" height="116"></canvas></div>
       <div id="hint"><span id="info" role="status"></span></div>
       ${role === 'find' ? '<div id="reticle"></div><div id="scanner"><button id="zoom">확대</button><button id="fire">스캔</button></div>' : ''}
@@ -422,7 +456,8 @@ function render() {
         b.onclick = () => send('choose', { move: b.dataset.move })
     }
     world.setRound(state)
-    tone(660)
+    speaker()
+    cue('start')
   }
   if ($('#exit')) $('#exit').onclick = exit
 }
@@ -444,27 +479,37 @@ function update() {
   if ($('#fire')) {
     $('#fire').disabled = frame.cooldown > 0
     $('#fire').textContent = frame.cooldown ? frame.cooldown + '초' : '스캔'
-    if (frame.beam && !previous?.beam) tone(frame.beam.hit ? 890 : 300)
+    if (
+      frame.beam &&
+      !frame.beam.hit &&
+      frame.beam.until !== previous?.beam?.until
+    )
+      cue('miss')
   }
-  $('#time').textContent =
-    Math.floor(frame.seconds / 60) +
-    ':' +
-    String(frame.seconds % 60).padStart(2, '0')
-  $('#count').textContent =
-    '발견 ' +
-    frame.found +
-    ' / ' +
-    frame.total +
-    (state.role === 'hide'
-      ? ' · 당근 ' + frame.collected + '/5'
-      : ' · ' + frame.points + '점')
+  const freePractice = state.solo && state.role === 'hide'
+  if (!freePractice && frame.seconds <= 5 && frame.seconds < previous?.seconds)
+    cue('tick')
+  $('#time').textContent = freePractice
+    ? '자유 연습'
+    : Math.floor(frame.seconds / 60) +
+      ':' +
+      String(frame.seconds % 60).padStart(2, '0')
+  $('#count').textContent = freePractice
+    ? '당근 ' + frame.collected + '개'
+    : '발견 ' +
+      frame.found +
+      ' / ' +
+      frame.total +
+      (state.role === 'hide'
+        ? ' · 당근 ' + frame.collected + '/5'
+        : ' · ' + frame.points + '점')
   let info =
     state.role === 'watch'
       ? '탐정의 시점으로 관전 중'
       : frame.cooldown
         ? '스캔 충전 중 · ' + frame.cooldown + '초'
         : '드래그로 조준 · 클릭 또는 스페이스로 스캔'
-  if (state.solo && !state.indoor && !frame.cooldown) {
+  if (!freePractice && state.solo && !state.indoor && !frame.cooldown) {
     info =
       frame.seconds > 142
         ? '① WASD나 스틱으로 이동해 봐!'
@@ -475,10 +520,23 @@ function update() {
             : info
   }
   if (state.role === 'hide') {
-    const alive = frame.actors.some((a) => a[0] === state.me)
+    const self = frame.actors.find((a) => a[0] === state.me)
+    const alive = !!self
+    const acting = !!moves[self?.[3]]
     info = alive
       ? '빨간 탐정을 피해 주민처럼 움직여 봐!'
       : '들켰어요! 탐정 시점으로 관전 중'
+    if (freePractice) {
+      info = acting
+        ? moves[self[3]] + '! 다음 동작을 골라 봐!'
+        : !frame.calm
+          ? '진정 성공! 다음 동작까지 10초 늘어났어.'
+          : frame.charge >= 50
+            ? '진정하기를 누르면 동작이 10초 늦춰져!'
+            : frame.collected
+              ? '주황색 점을 따라 다음 당근을 찾아봐!'
+              : '동작을 고르고 미리 하기를 눌러 봐!'
+    }
     if (alive && frame.sheltered)
       info =
         frame.charge >= 50
@@ -492,7 +550,7 @@ function update() {
     for (const b of document.querySelectorAll('[data-move]'))
       b.classList.toggle('selected', b.dataset.move === frame.chosen)
     $('#calm').disabled = !frame.calm
-    $('#perform').disabled = frame.charge < 50
+    $('#perform').disabled = freePractice ? acting : frame.charge < 50
     $('#stick').hidden = !alive
   }
   $('#info').textContent = performance.now() < until ? toast : info

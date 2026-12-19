@@ -10,6 +10,7 @@ const assets = new Map()
 for (const name of [
   'index.html',
   'app.js',
+  'audio.js',
   'world.js',
   'rules.js',
   'museum.js',
@@ -63,7 +64,8 @@ function sync(r) {
           : undefined,
       selected: p === r.host ? r.selected : undefined,
       names: r.players.map((q) => q.name),
-      role: p === r.detective ? 'find' : p === r.host ? 'watch' : 'hide',
+      role:
+        p === r.detective ? 'find' : p === r.host && !r.solo ? 'watch' : 'hide',
       detective: r.detective?.name,
       me: p === r.detective ? -1 : p.actor?.id,
       choices: p.actor?.choices,
@@ -168,31 +170,40 @@ function start(r) {
   if (r.players.some((q) => !q.ws))
     return notice(r.host, '연결 중인 학생을 기다리거나 내보내 주세요.')
   const candidates = r.players.filter((q) => q.id !== r.last)
-  r.detective = r.solo
-    ? r.host
-    : (r.players.find((q) => q.id === r.selected) ?? pick(candidates))
-  r.last = r.detective.id
-  const hidden = r.solo
-    ? ['딸기', '포도', '망고'].map((name) => ({ name }))
-    : r.players.filter((p) => p !== r.detective)
+  const bots = r.solo && !r.freePractice
+  r.detective = r.freePractice
+    ? null
+    : r.solo
+      ? r.host
+      : (r.players.find((q) => q.id === r.selected) ?? pick(candidates))
+  r.last = r.detective?.id
+  const hidden = r.freePractice
+    ? [r.host]
+    : bots
+      ? ['딸기', '포도', '망고'].map((name) => ({ name }))
+      : r.players.filter((p) => p !== r.detective)
   Object.assign(r, {
     phase: 'play',
     beam: null,
     started: Date.now(),
-    hunter: {
-      indoor: r.indoor,
-      id: -1,
-      x: r.indoor ? 455 : 400,
-      y: r.indoor ? 479 : 439,
-      tx: r.indoor ? 455 : 400,
-      ty: r.indoor ? 479 : 439,
-      angle: Math.PI,
-    },
+    hunter: r.freePractice
+      ? null
+      : {
+          indoor: r.indoor,
+          id: -1,
+          x: r.indoor ? 455 : 400,
+          y: r.indoor ? 479 : 439,
+          tx: r.indoor ? 455 : 400,
+          ty: r.indoor ? 479 : 439,
+          angle: Math.PI,
+        },
     total: hidden.length,
     found: 0,
     miss: 0,
     next: 0,
-    end: Date.now() + (r.duration ?? (r.indoor ? 240 : seconds)) * 1000,
+    end: r.freePractice
+      ? null
+      : Date.now() + (r.duration ?? (r.indoor ? 240 : seconds)) * 1000,
   })
   const count = Math.max(r.indoor ? 38 : 24, hidden.length + 15)
   const spots = Array.from({ length: count }, (_, i) => i)
@@ -227,14 +238,14 @@ function start(r) {
       chosen: first,
       special: true,
       name: p.name,
-      auto: r.solo,
+      auto: bots,
       period: 15000,
-      clue: Date.now() + (r.solo ? randomInt(4500, 10500) : 15000),
+      clue: Date.now() + (bots ? randomInt(4500, 10500) : 15000),
       calm: 1,
-      carrot: r.solo ? null : carrot(a),
+      carrot: bots ? null : carrot(a),
       collected: 0,
     })
-    if (!r.solo) {
+    if (!bots) {
       a.tx = a.x
       a.ty = a.y
     }
@@ -243,9 +254,10 @@ function start(r) {
   sync(r)
 }
 function tick(r, now) {
-  if (now >= r.end) return finish(r, '시간이 다 됐어요!')
+  if (r.end !== null && now >= r.end) return finish(r, '시간이 다 됐어요!')
   const alive = r.actors.filter((a) => !a.caught)
-  for (const a of [...alive, r.hunter]) {
+  const bodies = r.hunter ? [...alive, r.hunter] : alive
+  for (const a of bodies) {
     if (a.auto && --a.change <= 0) target(a)
     let dx = a.tx - a.x,
       dy = a.ty - a.y
@@ -281,16 +293,17 @@ function tick(r, now) {
     if (a.carrot && Math.hypot(a.x - a.carrot[0], a.y - a.carrot[1]) < 33) {
       a.clue += 3000
       a.collected++
-      a.carrot = a.collected < 5 ? carrot(a) : null
+      a.carrot = r.freePractice || a.collected < 5 ? carrot(a) : null
     }
     if (a.special && now >= a.clue) {
+      if (r.freePractice) a.calm = 1
       a.action = a.auto ? pick(motions) : a.chosen
       a.until = now + 2250
       a.period = randomInt(11500, 16500)
       a.clue = now + a.period
     }
   }
-  separate([...alive, r.hunter])
+  separate(bodies)
   const actors = alive.map((a) => {
     constrain(a)
     return [
@@ -306,10 +319,10 @@ function tick(r, now) {
     send(p, {
       type: 'frame',
       actors:
-        r.indoor && (!a || a.caught)
+        r.indoor && !r.solo && (!a || a.caught)
           ? actors.filter(([, x, y]) => visible(r.hunter, { x, y }))
           : actors,
-      hunter: [
+      hunter: r.hunter && [
         -1,
         Math.round(r.hunter.x),
         Math.round(r.hunter.y),
@@ -317,7 +330,13 @@ function tick(r, now) {
         r.hunter.angle,
       ],
       beam: r.beam?.until > now ? r.beam : null,
-      sheltered: !!(r.indoor && a && !a.caught && !visible(r.hunter, a)),
+      sheltered: !!(
+        r.hunter &&
+        r.indoor &&
+        a &&
+        !a.caught &&
+        !visible(r.hunter, a)
+      ),
       chosen: a?.chosen,
       charge: a
         ? Math.max(
@@ -328,7 +347,7 @@ function tick(r, now) {
       points: Math.max(0, r.found * 100 - r.miss * 10),
       found: r.found,
       total: r.total,
-      seconds: Math.ceil((r.end - now) / 1000),
+      seconds: r.freePractice ? null : Math.ceil((r.end - now) / 1000),
       cooldown: Math.max(0, Math.ceil((r.next - now) / 1000)),
       clue: a ? Math.ceil((a.clue - now) / 1000) : null,
       calm: a?.calm,
@@ -370,6 +389,7 @@ function handle(ws, m, ip) {
         locked: false,
         selected: null,
         solo,
+        freePractice: solo && m.role === 'hide',
         indoor: !solo || m.map === 'museum',
         phase: 'lobby',
       }
@@ -447,7 +467,7 @@ function handle(ws, m, ip) {
       return sync(r)
     }
     if (m.cmd === 'start') return start(r)
-    if (m.cmd === 'stop' && r.phase === 'play')
+    if (!r.solo && m.cmd === 'stop' && r.phase === 'play')
       return finish(r, '선생님이 라운드를 마쳤어요')
     if (m.cmd === 'again' && r.phase === 'end') {
       for (const q of group(r)) delete q.actor
@@ -498,7 +518,11 @@ function handle(ws, m, ip) {
     a.ty = a.y
   }
   if (m.cmd === 'choose' && a.choices?.includes(m.move)) a.chosen = m.move
-  if (m.cmd === 'perform' && a.special && now >= a.clue - a.period * 0.5)
+  if (
+    m.cmd === 'perform' &&
+    a.special &&
+    (r.freePractice ? !(a.until > now) : now >= a.clue - a.period * 0.5)
+  )
     a.clue = now
   if (m.cmd === 'move' && Number.isFinite(m.x) && Number.isFinite(m.y)) {
     if (a.indoor) {

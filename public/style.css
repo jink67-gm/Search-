@@ -710,6 +710,24 @@ dialog {
     font-size: 18px;
   }
   #corner > div {
-    flex-direction: column;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 34vw;
   }
+}
+.practiceRoles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.practiceRoles button {
+  padding-inline: 6px;
+}
+.practiceRoles [aria-pressed='true'] {
+  background: var(--line);
+  color: white;
+  box-shadow: 0 4px #101d37;
+}
+#practiceTip {
+  word-break: keep-all;
 }

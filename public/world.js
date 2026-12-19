@@ -743,6 +743,7 @@ export function createWorld(canvas, send) {
       const obj = (id === -1 ? detective : active ? pawn : bot).clone()
       obj.traverse((o) => (o.castShadow = false))
       scene.add(obj)
+      obj.visible = false
       models.set(id, obj)
     }
     return models.get(id)
@@ -857,7 +858,9 @@ export function createWorld(canvas, send) {
     }
     data = m
     const visible = new Set()
-    for (const [id, x, z, act, angle] of [...m.actors, m.hunter]) {
+    for (const [id, x, z, act, angle] of m.hunter
+      ? [...m.actors, m.hunter]
+      : m.actors) {
       const o = model(id)
       o.userData = { x: X(x), z: Z(z), act, angle }
       if (!o.visible) {
@@ -985,7 +988,7 @@ export function createWorld(canvas, send) {
     for (const [id, o] of models)
       if (o.visible && id !== -1 && shown(o))
         point(o.position.x, o.position.z, 2.55, '#ffe6a1')
-    if (shown(model(-1)))
+    if (data.hunter && shown(model(-1)))
       point(X(data.hunter[1]), Z(data.hunter[2]), 4.5, '#ff5567')
     if (data.carrot) point(X(data.carrot[0]), Z(data.carrot[1]), 5, '#ff8b23')
     c.save()
@@ -1088,27 +1091,30 @@ export function createWorld(canvas, send) {
         : (1 - T.MathUtils.smoothstep(across, 0.6, 2)) *
           T.MathUtils.smoothstep(along, 1, 3) *
           (1 - T.MathUtils.smoothstep(along, distance, distance + 1.5))
+      // Near a wall, move above the robot so its practice gestures stay in view.
+      const nearWall = 1 - T.MathUtils.smoothstep(distance, 1, 4.5)
+      const lookAhead = 3 - 2.65 * nearWall
       camera.position.set(
         pos.x + s * distance,
-        pos.y + Math.min(7.6, 1.63 + distance * Math.tan(pitch) + lift * 3),
+        pos.y +
+          Math.min(
+            7.6,
+            1.63 + distance * Math.tan(pitch) + lift * 3 + nearWall * 4,
+          ),
         pos.z + c * distance,
       )
       camera.lookAt(
-        pos.x - 3 * s,
-        pos.y + 1.68 - 3 * Math.tan(pitch),
-        pos.z - 3 * c,
+        pos.x - lookAhead * s,
+        pos.y + 1.68 - lookAhead * Math.tan(pitch),
+        pos.z - lookAhead * c,
       )
     }
-    for (const obj of models.values()) {
-      if (!obj.visible) continue
-      const dx = obj.position.x - pos.x,
-        dz = obj.position.z - pos.z
-      obj.children[1].visible =
-        obj === own || dx * s + dz * c < 0.9 || Math.abs(dx * c - dz * s) > 1.17
-    }
-    if (active.indoor && camera.position.distanceTo(own.position) < 3.85)
-      own.children[1].visible = false
-    root.visible = !!data.carrot && follow.visible && follow !== model(-1)
+    // Only hide the camera's own avatar. Depth testing handles passing NPCs.
+    own.children[1].visible =
+      active.role !== 'find' ||
+      !active.indoor ||
+      camera.position.distanceTo(own.position) >= 3.85
+    root.visible = !!data.carrot && follow.visible && follow !== models.get(-1)
     if (root.visible) {
       root.position.set(
         X(data.carrot[0]),
