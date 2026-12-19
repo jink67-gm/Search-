@@ -249,3 +249,55 @@ test('museum practice uses long round and filters hidden robots', async (t) => {
     ),
   )
 })
+
+test('host controls, student permissions, PIN-free invitation and token revocation', async (t) => {
+  const { open } = await setup(t)
+  const host = await open()
+  host.send('create', { pin: process.env.TEACHER_PIN })
+  const { code } = await host.next('room')
+  const players = []
+  for (const name of ['안개', '바다', '구름']) {
+    const s = await open()
+    s.send('join', { name, code })
+    const entry = await s.next('room')
+    assert.equal(entry.roster, undefined)
+    players.push({ s, token: entry.token })
+  }
+  const [a, b, c] = players
+  a.s.send('settings', { key: 'locked', value: true })
+  a.s.send('kick', { id: b.token })
+  async function configure(key, value) {
+    host.send('settings', { key, value })
+    return host.next('room', (m) => m[key] === value)
+  }
+  const settings = await configure('duration', 120)
+  assert.equal(settings.locked, false)
+  assert.equal(settings.roster.length, 3)
+  assert.ok(!JSON.stringify(settings).includes(b.token))
+  await configure('indoor', false)
+  await configure('limit', 3)
+  await configure('selected', settings.roster[1].id)
+  const extra = await open()
+  extra.send('join', { code, name: '별' })
+  await extra.next('error')
+  const play = b.s.next('room', (m) => m.phase === 'play')
+  host.send('start')
+  const role = await play
+  assert.equal(role.role, 'find')
+  assert.equal(role.indoor, false)
+  assert.ok((await b.s.next('frame')).seconds <= 120)
+  host.send('kick', { id: settings.roster[2].id, lock: true })
+  await c.s.next('closed')
+  await b.s.next('frame', (m) => m.total === 1)
+  extra.send('resume', { code, token: c.token })
+  await extra.next('error')
+  host.send('stop')
+  await host.next('room', (m) => m.phase === 'end')
+  host.send('again')
+  await host.next('room', (m) => m.phase === 'lobby' && m.locked)
+  extra.send('join', { code, name: '별' })
+  assert.match((await extra.next('error')).text, /잠갔/)
+  await configure('locked', false)
+  extra.send('join', { code, name: '별' })
+  assert.equal((await extra.next('room')).host, false)
+})

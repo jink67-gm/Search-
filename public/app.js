@@ -1,3 +1,4 @@
+import qrcode from './qr.js'
 import { area } from './museum.js'
 import { createWorld } from './world.js'
 import { moves } from './rules.js'
@@ -61,7 +62,7 @@ $('#help').onclick = () => {
   show(`<h2>게임 방법</h2><div style="text-align:left">
  <p>① 선생님이 만든 방의 번호 6자리와 별명을 입력해요. 2~30명이 모이면 선생님이 시작해요.</p>
  <p>② 드래그로 둘러보고 바닥을 누르거나 WASD, 방향키로 움직여요. 휴대폰에서는 왼쪽 스틱도 쓸 수 있어요.</p>
- <p>③ <b>빨간 탐정</b>은 쇼핑몰에서 4분 안에 특별한 동작을 하는 노란 로봇을 찾아요. 드래그로 중앙 조준선을 맞추고 클릭이나 스페이스바로 스캔해요. 우클릭으로 확대할 수 있어요. 틀리면 5초 쉬어요.</p>
+ <p>③ <b>빨간 탐정</b>은 제한 시간 안에 특별한 동작을 하는 노란 로봇을 찾아요. 드래그로 중앙 조준선을 맞추고 클릭이나 스페이스바로 스캔해요. 우클릭으로 확대할 수 있어요. 틀리면 5초 쉬어요.</p>
  <p>④ <b>숨는 친구</b>는 매장 진열대 뒤에서 동작을 하면 탐정에게 보이지 않아요. 두 동작 중 하나를 골라요. 게이지가 절반이면 미리 할 수 있고, 꽉 차면 자동으로 나와요. 진정하기는 한 번만 10초, 당근은 3초씩 늦춰요.</p>
  <p>⑤ 모두 찾으면 탐정 승리! 한 명이라도 남으면 숨은 친구들이 이겨요.</p></div>
  <button style="width:100%" class="gold" id="ok">알겠어요!</button>`)
@@ -143,6 +144,11 @@ function connect(data) {
       })
       const change = state?.phase !== m.phase || state?.token !== m.token
       state = m
+      if (!change && m.host && m.phase === 'lobby') {
+        teacherLobby()
+        return
+      }
+      if (!change && m.host && m.phase === 'play') roster()
       if (change || m.phase === 'lobby') {
         dialog.close()
         home.hidden = true
@@ -152,6 +158,7 @@ function connect(data) {
       return
     }
     if (m.type === 'notice') {
+      if ($('#status')) $('#status').textContent = m.text
       toast = m.text
       until = performance.now() + 1600
       tone(330)
@@ -198,6 +205,157 @@ function exit() {
     reset()
   }
 }
+const durationLabel = (n) => Math.floor(n / 60) + '분' + (n % 60 ? ' 30초' : '')
+function invitation() {
+  const url = new URL('/', location.origin)
+  url.hash = 'room=' + state.code
+  return url.href
+}
+function displayQR() {
+  const qr = qrcode(0, 'M')
+  qr.addData(invitation())
+  qr.make()
+  const size = qr.getModuleCount()
+  show(
+    `<h2>우리 반 초대 · ${state.code}</h2><canvas id="qr" width="${(size + 8) * 12}" height="${(size + 8) * 12}" aria-label="학생 입장 QR 코드"></canvas><p>카메라로 읽고 별명을 입력하세요.</p><div id="joined"></div>`,
+  )
+  const c = $('#qr').getContext('2d')
+  c.fillStyle = 'white'
+  c.fillRect(0, 0, c.canvas.width, c.canvas.height)
+  c.fillStyle = '#10192c'
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++)
+      if (qr.isDark(y, x)) c.fillRect((x + 4) * 12, (y + 4) * 12, 12, 12)
+  $('#joined').textContent = state.names.length + '명 입장'
+}
+async function copyInvite() {
+  const url = invitation()
+  try {
+    await navigator.clipboard.writeText(url)
+    if ($('#copy')) $('#copy').textContent = '복사 완료 ✓'
+  } catch {
+    show(
+      '<h2>초대 링크</h2><input readonly id="address" aria-label="초대 링크"><p>주소를 길게 누르거나 Ctrl+C로 복사하세요.</p>',
+    )
+    $('#address').value = url
+    $('#address').select()
+  }
+}
+function change(key, value) {
+  send('settings', { key, value })
+}
+function kick(q) {
+  const detective = state.phase === 'play' && state.detective === q.name
+  show(`<h2>${q.name} 학생을 내보낼까요?</h2>
+ <p>${detective ? '현재 술래를 내보내면 라운드가 종료됩니다.' : '기존 접속과 재접속 권한이 해제됩니다.'}</p>
+ <p>입장을 잠그면 대기실에서 다시 열 때까지 새 학생도 입장할 수 없습니다.</p>
+ <div class="stack"><button id="removeLock" class="gold">내보내고 입장 잠그기</button><button id="remove">내보내기만</button><button id="cancel">취소</button></div>`)
+  $('#cancel').onclick = () => dialog.close()
+  for (const id of ['removeLock', 'remove'])
+    $('#' + id).onclick = () => {
+      dialog.close()
+      send('kick', { id: q.id, lock: id === 'removeLock' })
+    }
+}
+function roster() {
+  const list = $('#students')
+  if (!list) return
+  const scroll = list.scrollTop
+  list.replaceChildren()
+  if (!state.roster.length) list.textContent = '링크나 QR로 학생을 초대하세요.'
+  for (const q of state.roster) {
+    const row = document.createElement('div')
+    row.className = 'studentRow'
+    row.innerHTML = `<span>${q.name}${!q.online ? ' · 연결 중' : ''}</span><button class="remove" aria-label="${q.name} 내보내기">내보내기</button>`
+    row.querySelector('button').onclick = () => kick(q)
+    list.append(row)
+  }
+  list.scrollTop = scroll
+}
+function teacherLobby() {
+  const {
+    names,
+    limit,
+    locked,
+    selected,
+    indoor,
+    duration,
+    roster: people,
+  } = state
+  const ready = people.length >= 2 && people.every((q) => q.online)
+  $('#joinedCount').textContent = '참가 학생 ' + names.length + ' / ' + limit
+  $('#lock').textContent = locked ? '입장 잠김 · 열기' : '입장 허용 중 · 잠그기'
+  $('#lock').onclick = () => change('locked', !locked)
+  $('#start').disabled = !ready
+  $('#status').textContent = people.some((q) => !q.online)
+    ? '연결 중인 학생을 기다리거나 내보내세요.'
+    : ready
+      ? '게임을 시작할 수 있어요.'
+      : '학생 2명부터 시작할 수 있어요.'
+  if ($('#joined')) $('#joined').textContent = names.length + '명 입장'
+  function options(id, pairs, value) {
+    const sel = $('#' + id)
+    const html = pairs
+      .map(([k, v]) => '<option value="' + k + '">' + v + '</option>')
+      .join('')
+    if (sel.innerHTML !== html) sel.innerHTML = html
+    sel.value = String(value)
+    sel.onchange = () =>
+      change(
+        id,
+        id === 'selected'
+          ? sel.value || null
+          : id === 'indoor'
+            ? sel.value === 'true'
+            : Number(sel.value),
+      )
+  }
+  options(
+    'indoor',
+    [
+      [true, '별빛 쇼핑몰'],
+      [false, '구름마을 광장'],
+    ],
+    indoor,
+  )
+  options(
+    'limit',
+    Array.from({ length: 31 - Math.max(2, names.length) }, (_, i) => [
+      30 - i,
+      30 - i + '명',
+    ]),
+    limit,
+  )
+  options(
+    'duration',
+    [60, 120, 150, 180, 240, 300, 420, 600].map((n) => [n, durationLabel(n)]),
+    duration,
+  )
+  options(
+    'selected',
+    [['', '무작위 · 연속 제외'], ...people.map((q) => [q.id, q.name])],
+    selected ?? '',
+  )
+  roster()
+}
+function teacherPanel(out) {
+  room.innerHTML = `<section id="dashboard" class="panel">
+ <div class="deskHead"><h2>선생님 대기실</h2>${out}</div>
+ <div class="invite"><div>방 번호<div id="code">${state.code}</div></div>
+ <button id="copy">초대 링크 복사</button><button id="showQR" class="gold">QR 크게 보기</button></div>
+ <div class="deskGrid"><section><h3>게임 설정</h3>
+ <label>맵<select id="indoor"></select></label>
+ <label>제한 시간<select id="duration"></select></label>
+ <label>정원<select id="limit"></select></label>
+ <label>술래<select id="selected"></select></label>
+ </section><section><div class="deskHead"><h3 id="joinedCount"></h3><button id="lock"></button></div><div id="students"></div></section></div>
+ <div class="deskHead"><span id="status" role="status"></span><button id="start" class="gold">게임 시작</button></div></section>`
+  $('#copy').onclick = copyInvite
+  $('#showQR').onclick = displayQR
+  $('#start').onclick = () => send('start')
+  teacherLobby()
+}
+
 function render() {
   frame = previous = null
   world?.setRound(null)
@@ -206,11 +364,11 @@ function render() {
   const out =
     '<button id="exit">' + (host && !solo ? '방 닫기' : '나가기') + '</button>'
   if (phase === 'lobby') {
-    room.innerHTML = `<section class="panel stack"><div>별빛 쇼핑몰 · 우리 반 방 번호</div><div id="code">${code}</div>
- <div>참가한 친구 · ${names.length} / 30</div><div class="list">${names.map((n) => '<span>' + n + '</span>').join('')}</div>
- <p>${host ? '학생이 2명 이상 모이면 시작할 수 있어요.' : '선생님이 시작할 때까지 기다려 주세요.'}</p>
- ${host ? '<button class="gold" id="start" ' + (names.length < 2 ? 'disabled' : '') + '>게임 시작</button>' : ''}${out}</section>`
-    if (host) $('#start').onclick = () => send('start')
+    if (host) teacherPanel(out)
+    else
+      room.innerHTML = `<section class="panel stack"><div>${state.indoor ? '별빛 쇼핑몰' : '구름마을 광장'} · ${durationLabel(state.duration)}</div><div id="code">${code}</div>
+ <div>참가한 친구 · ${names.length} / ${state.limit}</div><div class="list">${names.map((n) => '<span>' + n + '</span>').join('')}</div>
+ <p>선생님이 시작할 때까지 기다려 주세요.</p>${out}</section>`
   } else if (phase === 'end') {
     const win = result.found === result.total
     const label = win
@@ -236,7 +394,7 @@ function render() {
     room.innerHTML = `<section id="arena">
       <div class="hud"><strong>${label}</strong> <span id="area"></span><div id="count"></div></div>
       <div id="time"></div>
-      <div id="corner">${host && !solo ? '<button id="stop">라운드 종료</button>' : out}
+      <div id="corner">${host && !solo ? '<div><button id="manage">학생 관리</button><button id="stop">라운드 종료</button></div>' : out}
       <canvas id="radar" width="200" height="116"></canvas></div>
       <div id="hint"><span id="info" role="status"></span></div>
       ${role === 'find' ? '<div id="reticle"></div><div id="scanner"><button id="zoom">확대</button><button id="fire">스캔</button></div>' : ''}
@@ -251,6 +409,11 @@ function render() {
           : ''
       }
     </section>`
+    if ($('#manage'))
+      $('#manage').onclick = () => {
+        show('<h2>학생 관리</h2><div id="students"></div>')
+        roster()
+      }
     if ($('#stop')) $('#stop').onclick = () => send('stop')
     if ($('#calm')) {
       $('#calm').onclick = () => send('calm')
@@ -334,4 +497,13 @@ function update() {
   }
   $('#info').textContent = performance.now() < until ? toast : info
 }
-if (sessionStorage.game) connect(JSON.parse(sessionStorage.game))
+const inviteCode = new URLSearchParams(location.hash.slice(1)).get('room')
+if (/^[0-9]{6}$/.test(inviteCode)) {
+  history.replaceState(null, '', location.pathname)
+  if (sessionStorage.game) connect(JSON.parse(sessionStorage.game))
+  else {
+    entry(false)
+    $('[name=code]').value = inviteCode
+    $('[name=name]').focus()
+  }
+} else if (sessionStorage.game) connect(JSON.parse(sessionStorage.game))

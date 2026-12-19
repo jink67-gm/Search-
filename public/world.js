@@ -802,6 +802,7 @@ export function createWorld(canvas, send) {
     }
     data = null
     active = state
+    lastWidth = undefined
     const indoor = !!state?.indoor
     if (indoor && !building) building = museum(scene)
     if (building) building.visible = indoor
@@ -1169,7 +1170,8 @@ export function createWorld(canvas, send) {
     requestAnimationFrame(loop)
     if (
       !active &&
-      ms - prevTime < (software ? 600 : 45) &&
+      (document.querySelector('#home').hidden ||
+        ms - prevTime < (software ? 600 : 45)) &&
       canvas.clientWidth === lastWidth &&
       canvas.clientHeight === lastHeight
     )

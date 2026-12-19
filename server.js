@@ -17,6 +17,7 @@ for (const name of [
 ])
   assets.set(name, readFileSync(new URL('public/' + name, import.meta.url)))
 for (const [url, path] of Object.entries({
+  'qr.js': 'qrcode-generator/dist/qrcode.mjs',
   'three.js': 'three/build/three.module.js',
   'rounded.js': 'three/examples/jsm/geometries/RoundedBoxGeometry.js',
   'font.woff2': '@fontsource/jua/files/jua-korean-400-normal.woff2',
@@ -53,6 +54,14 @@ function sync(r) {
       solo: r.solo,
       indoor: r.indoor,
       phase: r.phase,
+      limit: r.limit,
+      duration: r.duration,
+      locked: r.locked,
+      roster:
+        p === r.host
+          ? r.players.map((q) => ({ name: q.name, id: q.id, online: !!q.ws }))
+          : undefined,
+      selected: p === r.host ? r.selected : undefined,
       names: r.players.map((q) => q.name),
       role: p === r.detective ? 'find' : p === r.host ? 'watch' : 'hide',
       detective: r.detective?.name,
@@ -91,15 +100,22 @@ function closeRoom(r) {
     p.room = null
   }
 }
-function leave(p) {
+function leave(p, kicked = false) {
   const r = p.room
   if (!r) return
   if (r.host === p) return closeRoom(r)
   p.room = null
+  if (r.selected === p.id) r.selected = null
   r.players = r.players.filter((q) => q !== p)
   if (r.phase === 'play') {
     if (p === r.detective) return finish(r, '탐정이 나갔어요')
-    if (p.actor) p.actor.auto = true
+    if (kicked && p.actor) {
+      r.actors = r.actors.filter((a) => a !== p.actor)
+      r.total--
+      if (p.actor.caught) r.found--
+      if (!r.total || r.found === r.total)
+        return finish(r, '남은 숨은 친구가 없어요')
+    } else if (p.actor) p.actor.auto = true
   }
   sync(r)
 }
@@ -149,7 +165,13 @@ function start(r) {
   if (r.phase !== 'lobby') return
   if (!r.solo && r.players.length < 2)
     return notice(r.host, '친구가 2명 이상 필요해요.')
-  r.detective = r.solo ? r.host : pick(r.players)
+  if (r.players.some((q) => !q.ws))
+    return notice(r.host, '연결 중인 학생을 기다리거나 내보내 주세요.')
+  const candidates = r.players.filter((q) => q.id !== r.last)
+  r.detective = r.solo
+    ? r.host
+    : (r.players.find((q) => q.id === r.selected) ?? pick(candidates))
+  r.last = r.detective.id
   const hidden = r.solo
     ? ['딸기', '포도', '망고'].map((name) => ({ name }))
     : r.players.filter((p) => p !== r.detective)
@@ -170,7 +192,7 @@ function start(r) {
     found: 0,
     miss: 0,
     next: 0,
-    end: Date.now() + (r.indoor ? 240 : seconds) * 1000,
+    end: Date.now() + (r.duration ?? (r.indoor ? 240 : seconds)) * 1000,
   })
   const count = Math.max(r.indoor ? 38 : 24, hidden.length + 15)
   const spots = Array.from({ length: count }, (_, i) => i)
@@ -343,6 +365,10 @@ function handle(ws, m, ip) {
         code,
         host: user,
         players: [],
+        limit: 30,
+        duration: solo ? null : 240,
+        locked: false,
+        selected: null,
         solo,
         indoor: !solo || m.map === 'museum',
         phase: 'lobby',
@@ -360,7 +386,8 @@ function handle(ws, m, ip) {
         }
       } else if (m.cmd === 'join' && !r.solo) {
         if (r.phase !== 'lobby') return fail('게임이 끝나고 대기실에서 만나요.')
-        if (r.players.length >= 30) return fail('방이 가득 찼어요.')
+        if (r.locked) return fail('선생님이 입장을 잠갔어요.')
+        if (r.players.length >= r.limit) return fail('방이 가득 찼어요.')
         if (
           typeof m.name !== 'string' ||
           !/^[가-힣ㄱ-ㅎㅏ-ㅣa-zA-Z0-9]{1,8}$/.test(m.name)
@@ -368,7 +395,7 @@ function handle(ws, m, ip) {
           return fail('별명은 한글, 영어, 숫자 1~8자로 써 주세요.')
         if (group(r).some((q) => q.name === m.name))
           return fail('이미 있는 별명이에요.')
-        user = { name: m.name }
+        user = { name: m.name, id: randomUUID() }
         r.players.push(user)
       } else return fail('입장할 수 없는 방이에요.')
     }
@@ -391,6 +418,34 @@ function handle(ws, m, ip) {
     return
   }
   if (p === r.host) {
+    if (!r.solo && m.cmd === 'kick') {
+      const student = r.players.find((q) => q.id === m.id)
+      if (!student) return notice(p, '이미 나간 학생이에요.')
+      if (m.lock === true) r.locked = true
+      send(student, { type: 'closed', text: '선생님이 퇴장 처리했어요.' })
+      if (student.ws) {
+        student.ws.user = null
+        student.ws.close()
+      }
+      return leave(student, true)
+    }
+    if (!r.solo && m.cmd === 'settings' && r.phase === 'lobby') {
+      const { key, value } = m
+      const valid =
+        (key === 'duration' &&
+          [60, 120, 150, 180, 240, 300, 420, 600].includes(value)) ||
+        (key === 'limit' &&
+          Number.isInteger(value) &&
+          value >= Math.max(2, r.players.length) &&
+          value <= 30) ||
+        (key === 'indoor' && typeof value === 'boolean') ||
+        (key === 'locked' && typeof value === 'boolean') ||
+        (key === 'selected' &&
+          (value === null || r.players.some((q) => q.id === value)))
+      if (!valid) return notice(p, '설정값을 확인해 주세요.')
+      r[key] = value
+      return sync(r)
+    }
     if (m.cmd === 'start') return start(r)
     if (m.cmd === 'stop' && r.phase === 'play')
       return finish(r, '선생님이 라운드를 마쳤어요')
@@ -508,6 +563,7 @@ export function serve(port = 3000) {
       if (ws.user?.ws === ws) {
         ws.user.offline = Date.now()
         ws.user.ws = null
+        if (ws.user.room) sync(ws.user.room)
       }
     })
   })

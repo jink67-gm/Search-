@@ -589,3 +589,127 @@ dialog {
   color: #bcffdb;
   border-color: #53ffbe;
 }
+#dashboard {
+  max-width: min(940px, 95vw);
+  font-size: 18px;
+  display: grid;
+  gap: 20px;
+  text-align: left;
+  padding: 24px;
+}
+.deskHead,
+.invite,
+.studentRow,
+#dashboard label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+#dashboard h2,
+#dashboard h3 {
+  margin: 0;
+}
+#dashboard button,
+.studentRow button {
+  font-size: 16px;
+  min-height: 36px;
+  padding: 7px 13px 10px;
+  border-width: 2px;
+  border-radius: 12px;
+}
+.invite {
+  background: #d6f2ff;
+  border-radius: 18px;
+  padding: 16px;
+  text-align: center;
+  flex-wrap: wrap;
+}
+.invite > div {
+  flex: 1;
+}
+#dashboard #start {
+  font-size: 22px;
+  min-width: 150px;
+}
+.deskGrid {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 26px;
+}
+.deskGrid > section {
+  min-width: 0;
+}
+.deskGrid h3 {
+  font-size: 19px;
+  line-height: 40px;
+}
+#dashboard label {
+  margin: 10px 0;
+}
+#dashboard select {
+  width: 68%;
+  font: inherit;
+  font-size: 17px;
+  border: 2px solid #233957;
+  border-radius: 10px;
+  background: white;
+  padding: 8px;
+  color: inherit;
+}
+#students {
+  margin: 12px 0;
+  overflow: auto;
+  height: clamp(145px, 27vh, 208px);
+  text-align: center;
+  color: #345071;
+  background: #fffdf6;
+  border-radius: 12px;
+  padding: 8px;
+}
+.studentRow {
+  padding: 7px;
+  border-bottom: 1px solid #ebdecb;
+}
+.studentRow .remove {
+  color: #993738;
+  font-size: 15px;
+  box-shadow: none;
+}
+#qr {
+  width: min(100%, 52vh);
+  image-rendering: pixelated;
+}
+#corner > div {
+  display: flex;
+  gap: 6px;
+}
+@media (max-width: 760px) {
+  #dashboard {
+    font-size: 16px;
+    padding: 17px;
+    gap: 14px;
+  }
+  .deskGrid {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .invite > div {
+    flex-basis: 100%;
+  }
+  .invite {
+    padding: 8px;
+    justify-content: center;
+  }
+  #dashboard button {
+    font-size: 14px;
+    padding-inline: 9px;
+  }
+  #dashboard #start {
+    min-width: 102px;
+    font-size: 18px;
+  }
+  #corner > div {
+    flex-direction: column;
+  }
+}
