@@ -1,4 +1,4 @@
-import { constrain, radius, moves, zones } from './public/rules.js'
+import { constrain, scan, separate, moves, zones } from './public/rules.js'
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { randomInt, randomUUID } from 'node:crypto'
@@ -101,14 +101,14 @@ function leave(p) {
   sync(r)
 }
 function target(a) {
-  a.tx = randomInt(30, 771)
-  a.ty = randomInt(70, 481)
-  a.change = randomInt(16, 65)
+  a.tx = randomInt(-250, 1051)
+  a.ty = randomInt(-100, 650)
+  a.change = randomInt(35, 105)
 }
 function carrot(a) {
   const [x, y] = [
-    a.x < 400 ? randomInt(580, 751) : randomInt(50, 221),
-    randomInt(92, 450),
+    a.x < 400 ? randomInt(650, 1030) : randomInt(-230, 150),
+    randomInt(-80, 630),
   ]
   const goal = constrain({ x, y }, 25)
   return [goal.x, goal.y]
@@ -123,6 +123,7 @@ function start(r) {
     : r.players.filter((p) => p !== r.detective)
   Object.assign(r, {
     phase: 'play',
+    beam: null,
     started: Date.now(),
     hunter: { id: -1, x: 400, y: 439, tx: 400, ty: 439, angle: Math.PI },
     total: hidden.length,
@@ -131,15 +132,15 @@ function start(r) {
     next: 0,
     end: Date.now() + seconds * 1000,
   })
-  const count = Math.max(16, hidden.length + 10)
+  const count = Math.max(24, hidden.length + 15)
   const spots = Array.from({ length: count }, (_, i) => i)
   const cols = Math.ceil(Math.sqrt(count * 1.6))
   r.actors = spots.map((id) => {
     const a = {
       id,
-      x: Math.round((((id % cols) + 0.5) * 800) / cols),
+      x: Math.round(-270 + (((id % cols) + 0.5) * 1340) / cols),
       y: Math.round(
-        55 + ((Math.floor(id / cols) + 0.5) * 430) / Math.ceil(count / cols),
+        -115 + ((Math.floor(id / cols) + 0.5) * 778) / Math.ceil(count / cols),
       ),
       auto: true,
     }
@@ -188,8 +189,8 @@ function tick(r, now) {
         if (
           forward > 0 &&
           forward < dist &&
-          Math.abs(side) < r + 12 &&
-          Math.hypot(vx, vy) < r + 24
+          Math.abs(side) < r + 19 &&
+          Math.hypot(vx, vy) < r + 32
         ) {
           const turn = side < 0 ? -1 : 1
           const scale = dist / Math.hypot(vx, vy)
@@ -198,7 +199,7 @@ function tick(r, now) {
           break
         }
       }
-    const step = a === r.hunter ? 6 : 3.8
+    const step = a === r.hunter ? 8 : 5
     a.walk = dist > step / 2
     if (a.walk) {
       a.x += (dx / dist) * step
@@ -218,21 +219,7 @@ function tick(r, now) {
       a.clue = now + a.period
     }
   }
-  // Separate overlapping feet so that even a stationary rabbit can be selected.
-  for (let i = 0; i < alive.length; i++)
-    for (const b of alive.slice(i + 1)) {
-      const a = alive[i],
-        dx = a.x - b.x || 0.1,
-        dy = a.y - b.y,
-        d = Math.hypot(dx, dy)
-      if (d < 24) {
-        const f = ((24 - d) / d) * 0.5
-        a.x += dx * f
-        b.x -= dx * f
-        a.y += dy * f
-        b.y -= dy * f
-      }
-    }
+  separate([...alive, r.hunter])
   const actors = alive.map((a) => {
     constrain(a)
     return [
@@ -286,7 +273,8 @@ function handle(ws, m, ip) {
       if (!solo) {
         const recent = (attempts.get(ip) || []).filter((t) => now - t < 60000)
         if (recent.length >= 6) return fail('잠시 후에 다시 시도해 주세요.')
-        if (!/^[0-9]{4}$/.test(process.env.TEACHER_PIN)) return fail('서버에 교사 PIN을 설정해 주세요.')
+        if (!/^[0-9]{4}$/.test(process.env.TEACHER_PIN))
+          return fail('서버에 교사 PIN을 설정해 주세요.')
         if (m.pin !== process.env.TEACHER_PIN) {
           attempts.set(ip, [...recent, now])
           return fail('선생님 PIN을 다시 확인해 주세요.')
@@ -358,12 +346,24 @@ function handle(ws, m, ip) {
     }
   }
   if (r.phase !== 'play') return
-  if (m.cmd === 'guess' && p === r.detective && now >= r.next) {
-    const a = r.actors.find((a) => a.id === m.id && !a.caught)
-    if (!a) return
-    if (Math.hypot(r.hunter.x - a.x, r.hunter.y - a.y) > radius)
-      return notice(p, '조금 더 다가가세요!')
-    r.beam = { x: a.x, y: a.y, until: now + 680, hit: !!a.special }
+  if (m.cmd === 'scan' && p === r.detective && now >= r.next) {
+    if (
+      !Number.isFinite(m.yaw) ||
+      !Number.isFinite(m.pitch) ||
+      m.pitch < 0.025 ||
+      m.pitch > 0.68
+    )
+      return
+    const {
+      target: a,
+      x,
+      y,
+      height,
+      blocked,
+    } = scan(r.hunter, r.actors, m.yaw, m.pitch)
+    r.beam = { x, y, height, until: now + 550, hit: !!a?.special }
+    r.next = now + 700
+    if (!a) return notice(p, blocked ? '엄폐물에 막혔어요!' : '빗나갔어요!')
     if (a.special) {
       a.caught = now
       r.found++
@@ -386,8 +386,8 @@ function handle(ws, m, ip) {
   if (m.cmd === 'perform' && a.special && now >= a.clue - a.period * 0.5)
     a.clue = now
   if (m.cmd === 'move' && Number.isFinite(m.x) && Number.isFinite(m.y)) {
-    a.tx = Math.min(778, Math.max(22, m.x))
-    a.ty = Math.min(488, Math.max(60, m.y))
+    a.tx = Math.min(1058, Math.max(-258, m.x))
+    a.ty = Math.min(652, Math.max(-104, m.y))
   }
   if (m.cmd === 'calm' && a.calm && a.clue > now) {
     a.calm--

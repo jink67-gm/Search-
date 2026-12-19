@@ -60,7 +60,7 @@ $('#help').onclick = () => {
   show(`<h2>게임 방법</h2><div style="text-align:left">
  <p>① 선생님이 만든 방의 번호 6자리와 별명을 입력해요. 2~30명이 모이면 선생님이 시작해요.</p>
  <p>② 드래그로 둘러보고 바닥을 누르거나 WASD, 방향키로 움직여요. 휴대폰에서는 왼쪽 스틱도 쓸 수 있어요.</p>
- <p>③ <b>빨간 탐정</b>은 2분 30초 안에 특별한 동작을 하는 노란 로봇을 찾아요. 가까이서 로봇을 누르면 스캔! 틀리면 5초 쉬어요.</p>
+ <p>③ <b>빨간 탐정</b>은 2분 30초 안에 특별한 동작을 하는 노란 로봇을 찾아요. 드래그로 중앙 조준선을 맞추고 클릭이나 스페이스바로 스캔해요. 우클릭으로 확대할 수 있어요. 틀리면 5초 쉬어요.</p>
  <p>④ <b>숨는 친구</b>는 두 동작 중 하나를 골라요. 게이지가 절반이면 미리 할 수 있고, 꽉 차면 자동으로 나와요. 진정하기는 한 번만 10초, 당근은 3초씩 늦춰요.</p>
  <p>⑤ 모두 찾으면 탐정 승리! 한 명이라도 남으면 숨은 친구들이 이겨요.</p></div>
  <button style="width:100%" class="gold" id="ok">알겠어요!</button>`)
@@ -229,11 +229,12 @@ function render() {
           ? '관전 · ' + detective
           : '숨은 로봇'
     room.innerHTML = `<section id="arena">
-      <div class="hud"><strong>${label}</strong><div id="count"></div></div>
+      <div class="hud"><strong>${label}</strong> <span id="area"></span><div id="count"></div></div>
       <div id="time"></div>
       <div id="corner">${host && !solo ? '<button id="stop">라운드 종료</button>' : out}
       <canvas id="radar" width="200" height="116"></canvas></div>
       <div id="hint"><span id="info" role="status"></span></div>
+      ${role === 'find' ? '<div id="reticle"></div><div id="scanner"><button id="zoom">확대</button><button id="fire">스캔</button></div>' : ''}
       <div id="keys">WASD 이동　·　드래그로 둘러보기　·　J / L 회전</div>
       ${role !== 'watch' ? '<div id="stick"><div></div></div>' : ''}
       ${
@@ -260,6 +261,22 @@ function render() {
 function update() {
   if (!$('#arena') || !state) return
   world.frame(frame)
+  const [, x, y] = frame.actors.find((a) => a[0] === state.me) ?? frame.hunter
+  $('#area').textContent =
+    x < 0
+      ? '서쪽 정원'
+      : x > 800
+        ? '동쪽 거리'
+        : y < 34
+          ? '시계탑 길'
+          : y > 514
+            ? '남쪽 길'
+            : '분수 광장'
+  if ($('#fire')) {
+    $('#fire').disabled = frame.cooldown > 0
+    $('#fire').textContent = frame.cooldown ? frame.cooldown + '초' : '스캔'
+    if (frame.beam && !previous?.beam) tone(frame.beam.hit ? 890 : 300)
+  }
   $('#time').textContent =
     Math.floor(frame.seconds / 60) +
     ':' +
@@ -277,7 +294,7 @@ function update() {
       ? '탐정의 시점으로 관전 중'
       : frame.cooldown
         ? '스캔 충전 중 · ' + frame.cooldown + '초'
-        : '특별한 동작을 하는 로봇을 가까이서 눌러 봐!'
+        : '드래그로 조준 · 클릭 또는 스페이스로 스캔'
   if (state.role === 'hide') {
     const alive = frame.actors.some((a) => a[0] === state.me)
     info = alive

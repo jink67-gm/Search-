@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from './rounded.js'
-import { zones } from './rules.js'
+import { zones, aimCamera, scan } from './rules.js'
 const X = (n) => (n - 400) / 20,
   Z = (n) => (n - 274) / 20
 const dark = 0x203050,
@@ -278,11 +278,17 @@ function town(scene) {
   let seed = 5
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   box(0x9bcf67, 0, -0.23, 0, 120, 0.4, 120)
-  box(0xd9b593, 0, -0.11, 0, 40, 0.18, 23.5)
-  for (let i = -10; i < 10; i++)
-    for (let j = -6; j < 6; j++) {
+  box(0xd9b593, 0, -0.11, 0, 68, 0.18, 40)
+  for (let i = -17; i < 17; i++)
+    for (let j = -10; j < 10; j++) {
       box(
-        [0xffe5be, 0xffebce, 0xffe7c3, 0xfde1bb][Math.floor(rnd() * 4)],
+        Math.abs(i + 0.5) > 10
+          ? i < 0
+            ? 0xc4e9cf
+            : 0xf9cdab
+          : Math.abs(j + 0.5) > 6
+            ? 0xbde4f2
+            : [0xffe5be, 0xffebce, 0xffe7c3, 0xfde1bb][Math.floor(rnd() * 4)],
         2 * i + 1,
         -0.061,
         2 * j + 1,
@@ -298,7 +304,20 @@ function town(scene) {
       size = r / 20
     cyl(0xb07761, x, 0.26, z, size, 0.55, 1, 24)
     cyl(cream, x, 0.51, z, size + 0.08, 0.21, 1, 24)
-    if (ix === 400) {
+    if (r >= 40 && ix !== 400) {
+      const paint = x < 0 ? 0x17a898 : 0xff7642
+      cyl(paint, x, 1.76, z, size, 2.4, 1, 16)
+      cyl(cream, x, 2.65, z, size + 0.03, 0.19)
+      cyl(gold, x, 3.02, z, size + 0.1, 0.19)
+      for (let i = 0; i < 8; i++)
+        ball(
+          cream,
+          x + size * Math.sin(i * 0.785),
+          1.7,
+          z + size * Math.cos(i * 0.785),
+          0.21,
+        )
+    } else if (ix === 400) {
       cyl(0x39caff, x, 0.636, z, 2.27, 0.1, 1, 36)
       cyl(cream, x, 1, z, 0.62, 1.5, 0.65)
       cyl(0xffb731, x, 1.58, z, 0.53, 0.3, 2.4)
@@ -348,8 +367,8 @@ function town(scene) {
   for (let side = 0; side < 4; side++) {
     const q = part(scene)
     q.g.rotation.y = (side * Math.PI) / 2
-    const width = side % 2 ? 12 : 21,
-      edge = side % 2 ? 20 : 12
+    const width = side % 2 ? 21 : 34,
+      edge = side % 2 ? 34 : 20
     q.box(0xffcf7a, 0, 0.17, -edge, width * 2, 0.34, 0.43)
     for (let x = -width; x <= width; x += 3) {
       q.cyl(0x9c5d42, x, 0.58, -edge, 0.128, 1.16)
@@ -357,13 +376,13 @@ function town(scene) {
       q.box(cream, x + 1.5, 0.74, -edge, 3, 0.145, 0.17)
       tree(q, x, -edge - 7.8 - rnd(), 2 + rnd() * 3)
     }
-    for (let i = -4; i <= 4; i++) {
+    for (let i = -5; i <= 5; i++) {
       const x = i * 6.3,
         z = -edge - 11 - rnd() * 3,
         height = 4 + rnd() * 4,
-        roof = palette[(i + 4 + side) % 5]
+        roof = palette[(i + 5 + side) % 5]
       q.box(
-        [0xffd599, 0xfff2d4, 0xffb7a2][(i + 4) % 3],
+        [0xffd599, 0xfff2d4, 0xffb7a2][(i + 5) % 3],
         x,
         height / 2,
         z,
@@ -437,7 +456,7 @@ function town(scene) {
   }
   // A bell tower is a landmark for finding north.
   const tx = 6,
-    tz = -22
+    tz = -30
   box(0xffce7a, tx, 5.4, tz, 4, 10.8, 4)
   for (const y of [7.1, 10.6]) box(cream, tx, y, tz, 4.46, 0.42, 4.46)
   cyl(0x218caa, tx, 12.88, tz, 3.38, 4.25, 0.08, 4).y = 0.785
@@ -560,7 +579,24 @@ export function createWorld(canvas, send) {
     stick = [0, 0],
     touchId,
     wasMoving = false
+  let zoom = false
+  function toggleZoom() {
+    zoom = !zoom
+    const btn = document.querySelector('#zoom')
+    btn.textContent = zoom ? '축소' : '확대'
+    btn.setAttribute('aria-pressed', String(zoom))
+  }
+  function fire() {
+    if (active?.role === 'find' && data && !data.cooldown)
+      send('scan', { yaw, pitch })
+  }
   function setRound(state) {
+    zoom = false
+    const fireButton = document.querySelector('#fire')
+    if (fireButton) {
+      fireButton.onclick = fire
+      document.querySelector('#zoom').onclick = toggleZoom
+    }
     data = null
     active = state
     wasMoving = false
@@ -569,7 +605,7 @@ export function createWorld(canvas, send) {
     stick = [0, 0]
     touchId = null
     burst = null
-    pitch = 0.41
+    pitch = state?.role === 'find' ? 0.17 : 0.41
     yaw = 0
     for (const obj of models.values()) scene.remove(obj)
     models.clear()
@@ -631,30 +667,16 @@ export function createWorld(canvas, send) {
       },
       camera,
     )
-    if (active.role === 'find') {
-      let nearest = Infinity,
-        target
-      for (const [id, obj] of models)
-        if (id !== -1 && obj.visible && obj.children[1].visible) {
-          const box = new T.Box3().setFromCenterAndSize(
-            obj.position.clone().add(new T.Vector3(0, 1.28, 0)),
-            new T.Vector3(1.66, 2.86, 1.66),
-          )
-          const hit = ray.ray.intersectBox(box, new T.Vector3())
-          if (hit && camera.position.distanceTo(hit) < nearest) {
-            nearest = camera.position.distanceTo(hit)
-            target = id
-          }
-        }
-      if (target !== undefined) {
-        send('guess', { id: target })
-        return
-      }
-    }
+    if (active.role === 'find') return fire()
     const v = ray.ray.intersectPlane(ground, new T.Vector3())
     if (v) send('move', { x: 400 + 20 * v.x, y: 274 + 20 * v.z })
   }
+  canvas.oncontextmenu = (e) => e.preventDefault()
   canvas.onpointerdown = (e) => {
+    if (active?.role === 'find' && e.button === 2) {
+      toggleZoom()
+      return
+    }
     if (!active) return
     canvas.setPointerCapture(e.pointerId)
     drag = {
@@ -671,8 +693,15 @@ export function createWorld(canvas, send) {
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y
     if (Math.abs(dx) + Math.abs(dy) > 6) drag.moved = true
-    yaw = drag.yaw - dx * 0.007
-    pitch = T.MathUtils.clamp(drag.pitch - dy * 0.005, 0.1, 0.78)
+    yaw = drag.yaw - dx * (zoom ? 0.002 : 0.005)
+    pitch =
+      active.role === 'find'
+        ? T.MathUtils.clamp(
+            drag.pitch + dy * (zoom ? 0.0016 : 0.003),
+            0.025,
+            0.68,
+          )
+        : T.MathUtils.clamp(drag.pitch - dy * 0.005, 0.1, 0.78)
   }
   canvas.onpointerup = (e) => {
     if (drag?.id === e.pointerId) {
@@ -683,6 +712,10 @@ export function createWorld(canvas, send) {
   canvas.onpointercancel = () => (drag = null)
   window.addEventListener('keydown', (e) => {
     if (active && !document.querySelector('dialog[open]')) {
+      if (active.role === 'find' && e.code === 'Space') {
+        e.preventDefault()
+        if (!e.repeat) fire()
+      }
       keys.add(e.code)
       if (active.choices && !e.repeat) {
         if (e.code === 'KeyQ') send('calm')
@@ -701,17 +734,17 @@ export function createWorld(canvas, send) {
     function point(x, z, r, col) {
       c.fillStyle = col
       c.beginPath()
-      c.arc(100 + x * 5, 58 + z * 5, r, 0, 2 * Math.PI)
+      c.arc(100 + x * 2.85, 58 + z * 2.85, r, 0, 2 * Math.PI)
       c.fill()
     }
-    for (const [x, y, r] of zones) point(X(x), Z(y), r / 4, '#73b6a0')
+    for (const [x, y, r] of zones) point(X(x), Z(y), r / 7, '#73b6a0')
     for (const [id, o] of models)
       if (o.visible && id !== -1)
         point(o.position.x, o.position.z, 2.55, '#ffe6a1')
     point(X(data.hunter[1]), Z(data.hunter[2]), 4.5, '#ff5567')
     if (data.carrot) point(X(data.carrot[0]), Z(data.carrot[1]), 5, '#ff8b23')
     c.save()
-    c.translate(100 + pos.x * 5, 58 + pos.z * 5)
+    c.translate(100 + pos.x * 2.85, 58 + pos.z * 2.85)
     c.rotate(-yaw)
     c.fillStyle = '#43ffff'
     c.beginPath()
@@ -768,20 +801,36 @@ export function createWorld(canvas, send) {
       wasMoving = false
       send('halt')
     }
-    const distance = camera.aspect < 0.85 ? 6.5 : 5.35
-    // Lift the camera smoothly when the fountain is between it and the player.
-    const along = -(pos.x * s + pos.z * c),
-      across = Math.abs(pos.x * c - pos.z * s)
-    const lift =
-      (1 - T.MathUtils.smoothstep(across, 0.6, 2)) *
-      T.MathUtils.smoothstep(along, 1, 3) *
-      (1 - T.MathUtils.smoothstep(along, distance, distance + 1.5))
-    camera.position.set(
-      pos.x + s * distance,
-      1.63 + distance * Math.tan(pitch) + lift * 3,
-      pos.z + c * distance,
-    )
-    camera.lookAt(pos.x - 3 * s, 1.68 - 3 * Math.tan(pitch), pos.z - 3 * c)
+    if (active.role === 'find') {
+      const h = { x: 400 + pos.x * 20, y: 274 + pos.z * 20 }
+      const cam = aimCamera(h, yaw)
+      camera.position.set(X(cam.x), 3.5, Z(cam.y))
+      camera.lookAt(X(cam.x) + cam.dx, 3.5 - Math.tan(pitch), Z(cam.y) + cam.dy)
+      own.rotation.y = yaw + Math.PI
+      const targets = data.actors.map(([id]) => {
+        const v = model(id).position
+        return { x: 400 + 20 * v.x, y: 274 + 20 * v.z }
+      })
+      const hit = scan(h, targets, yaw, pitch)
+      document
+        .querySelector('#reticle')
+        .classList.toggle('locked', !!hit.target && !data.cooldown)
+    } else {
+      const distance = camera.aspect < 0.85 ? 6.5 : 5.35
+      // Lift the camera smoothly when the fountain is between it and the player.
+      const along = -(pos.x * s + pos.z * c),
+        across = Math.abs(pos.x * c - pos.z * s)
+      const lift =
+        (1 - T.MathUtils.smoothstep(across, 0.6, 2)) *
+        T.MathUtils.smoothstep(along, 1, 3) *
+        (1 - T.MathUtils.smoothstep(along, distance, distance + 1.5))
+      camera.position.set(
+        pos.x + s * distance,
+        1.63 + distance * Math.tan(pitch) + lift * 3,
+        pos.z + c * distance,
+      )
+      camera.lookAt(pos.x - 3 * s, 1.68 - 3 * Math.tan(pitch), pos.z - 3 * c)
+    }
     for (const obj of models.values()) {
       if (!obj.visible) continue
       const dx = obj.position.x - pos.x,
@@ -800,6 +849,7 @@ export function createWorld(canvas, send) {
     }
     const age = (performance.now() - burstStart) / 680
     beam.visible = !!burst && age < 0.55
+    if (beam.visible) beam.material.color.set(burst.hit ? 0x00ffce : 0xffae3b)
     for (const [i, o] of particles.entries()) {
       o.visible = !!burst && age < 1
       if (o.visible)
@@ -811,8 +861,8 @@ export function createWorld(canvas, send) {
     }
     if (beam.visible) {
       const a = model(-1).position.clone()
-      a.y = 1.35
-      const b = new T.Vector3(X(burst.x), 1.3, Z(burst.y))
+      a.y = 1.5
+      const b = new T.Vector3(X(burst.x), burst.height, Z(burst.y))
       beam.position.copy(a).lerp(b, 0.5)
       beam.scale.y = a.distanceTo(b)
       beam.quaternion.setFromUnitVectors(
@@ -860,7 +910,7 @@ export function createWorld(canvas, send) {
     prevTime = ms
     const w = innerWidth,
       h = innerHeight,
-      fov = active ? 62 : 42
+      fov = active ? (zoom ? 38 : 62) : 42
     const scale = Math.min(
       devicePixelRatio,
       1.55,

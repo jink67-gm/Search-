@@ -1,10 +1,11 @@
+import { scan, separate, constrain } from './public/rules.js'
 import { randomInt } from 'node:crypto'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { WebSocket } from 'ws'
 import { serve } from './server.js'
-process.env.TEACHER_PIN = String(randomInt(1000,10000))
+process.env.TEACHER_PIN = String(randomInt(1000, 10000))
 
 async function setup(t) {
   const server = serve(0)
@@ -65,7 +66,7 @@ test('teacher PIN and room access', async (t) => {
   host.send('leave')
   await s.next('closed')
 })
-test('two students play, reconnect, calm, find and restart', async (t) => {
+test('two students play, reconnect, calm, scan and restart', async (t) => {
   const { open } = await setup(t),
     host = await open()
   host.send('create', { pin: process.env.TEACHER_PIN })
@@ -98,16 +99,11 @@ test('two students play, reconnect, calm, find and restart', async (t) => {
   assert.equal(me, roles[i].me)
   rejoin.send('move', { x: 400, y: 439 })
   rejoin.send('stop')
-  const current = await rejoin.next('frame')
-  const [, x, y] = current.actors.find((a) => a[0] === me)
-  find.send('move', { x, y })
-  await find.next('frame', (m) => {
-    const [, x, y] = m.actors.find((a) => a[0] === me)
-    return Math.hypot(m.hunter[1] - x, m.hunter[2] - y) < 267
-  })
+  find.send('scan', { yaw: 0, pitch: 0.17 })
+  await rejoin.next('frame', (m) => m.beam)
   const result = host.next('room', (m) => m.phase === 'end')
-  find.send('guess', { id: me })
-  assert.equal((await result).result.found, 1)
+  host.send('stop')
+  assert.equal((await result).result.total, 1)
   host.send('again')
   assert.equal((await host.next('room')).phase, 'lobby')
 })
@@ -118,13 +114,12 @@ test('practice contains three hidden bots and cannot be joined', async (t) => {
   const { code } = await solo.next('room')
   const frame = await solo.next('frame')
   assert.equal(frame.total, 3)
-  assert.equal(frame.actors.length, 16)
+  assert.equal(frame.actors.length, 24)
   assert.equal(frame.hunter[0], -1)
-  const far = frame.actors.find(
-    (a) => Math.hypot(frame.hunter[1] - a[1], frame.hunter[2] - a[2]) > 320,
-  )
-  solo.send('guess', { id: far[0] })
-  assert.match((await solo.next('notice')).text, /다가가/)
+  solo.send('guess', { id: frame.actors[0][0] })
+  const next = await solo.next('frame')
+  assert.equal(next.beam, null)
+  assert.equal(next.found, 0)
   solo.send('move', { x: 450, y: 439 })
   await solo.next('frame', (m) => m.hunter[1] > 415)
   const join = await open()
@@ -157,5 +152,32 @@ test('a full class gets one detective, 29 runners and a spectator host', async (
   const hidden = roles.filter((m) => m.role === 'hide')
   assert.equal(new Set(hidden.map((m) => m.me)).size, 29)
   const frames = await Promise.all(students.map((s) => s.next('frame')))
-  assert.ok(frames.every((m) => m.total === 29 && m.actors.length === 39))
+  assert.ok(frames.every((m) => m.total === 29 && m.actors.length === 44))
+})
+
+test('scan hits nearest visible robot and respects cover, pitch and distance', () => {
+  const h = { x: 376, y: 439 },
+    near = { x: 400, y: 360 },
+    far = { x: 400, y: 130 }
+  assert.equal(scan(h, [far, near], 0, 0.2).target, near)
+  assert.equal(scan(h, [far], 0, 0.12).blocked, true)
+  assert.equal(scan(h, [near], 0, 0.6).target, null)
+  assert.equal(scan(h, [near], 0.35, 0.2).target, null)
+  assert.equal(
+    scan({ x: 46, y: 620 }, [{ x: 70, y: 40 }], 0, 0.06).target,
+    null,
+  )
+})
+test('hunter cannot cross a runner, even when pushing against a boundary', () => {
+  const hunter = { x: 930, y: 100 },
+    runner = { x: 1000, y: 100 }
+  for (let i = 0; i < 80; i++) {
+    hunter.x += 8
+    if (i < 8) runner.x -= 5
+    constrain(hunter)
+    constrain(runner)
+    separate([runner, hunter])
+    assert.ok(runner.x - hunter.x > 35.9)
+    assert.ok(runner.x <= 1058)
+  }
 })
