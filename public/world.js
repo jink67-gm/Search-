@@ -798,7 +798,25 @@ export function createWorld(canvas, send) {
     zoom = false
     const fireButton = document.querySelector('#fire')
     if (fireButton) {
-      fireButton.onclick = fire
+      // Some touch browsers also synthesize a mouse click after pointerup.
+      let touchPress = false
+      fireButton.onclick = (e) => {
+        if (!touchPress || e.detail === 0) fire()
+      }
+      // Touch can aim and release on the scan button with one thumb.
+      fireButton.onpointerdown = (e) => {
+        touchPress = e.pointerType === 'touch'
+        if (touchPress) beginDrag(e)
+      }
+      fireButton.onpointermove = aim
+      fireButton.onpointerup = (e) => {
+        if (drag?.id !== e.pointerId) return
+        drag = null
+        fire()
+      }
+      fireButton.onlostpointercapture = cancelDrag
+      fireButton.onpointercancel = cancelDrag
+      fireButton.oncontextmenu = (e) => e.preventDefault()
       document.querySelector('#zoom').onclick = toggleZoom
     }
     data = null
@@ -829,12 +847,21 @@ export function createWorld(canvas, send) {
           const b = pad.getBoundingClientRect(),
             dx = e.clientX - b.left - b.width / 2,
             dy = e.clientY - b.top - b.height / 2,
-            d = Math.max(28, Math.hypot(dx, dy))
-          stick = [dx / d, dy / d]
+            length = Math.hypot(dx, dy),
+            radius = state.role === 'find' ? b.width * 0.27 : 28,
+            dead = state.role === 'find' ? 7 : 0,
+            strength = T.MathUtils.clamp(
+              (length - dead) / (radius - dead),
+              0,
+              1,
+            ),
+            scale = strength / (length || 1)
+          stick = [dx * scale, dy * scale]
           pad.firstChild.style.transform =
-            'translate(' + stick[0] * 28 + 'px,' + stick[1] * 28 + 'px)'
+            'translate(' + stick[0] * radius + 'px,' + stick[1] * radius + 'px)'
         }
         pad.onpointerdown = (e) => {
+          if (touchId != null) return
           touchId = e.pointerId
           pad.setPointerCapture(touchId)
           push(e)
@@ -842,11 +869,15 @@ export function createWorld(canvas, send) {
         pad.onpointermove = (e) => {
           if (e.pointerId === touchId) push(e)
         }
-        pad.onlostpointercapture = () => {
-          touchId = null
-          stick = [0, 0]
-          pad.firstChild.style.transform = ''
-        }
+        pad.onlostpointercapture =
+          pad.onpointercancel =
+          pad.onpointerup =
+            (e) => {
+              if (e.pointerId !== touchId) return
+              touchId = null
+              stick = [0, 0]
+              pad.firstChild.style.transform = ''
+            }
       }
     }
   }
@@ -906,8 +937,11 @@ export function createWorld(canvas, send) {
       toggleZoom()
       return
     }
-    if (!active) return
-    canvas.setPointerCapture(e.pointerId)
+    beginDrag(e)
+  }
+  function beginDrag(e) {
+    if (!active || drag) return
+    e.currentTarget.setPointerCapture(e.pointerId)
     drag = {
       id: e.pointerId,
       x: e.clientX,
@@ -917,10 +951,28 @@ export function createWorld(canvas, send) {
       moved: false,
     }
   }
-  canvas.onpointermove = (e) => {
+  canvas.onpointermove = aim
+  function aim(e) {
     if (drag?.id !== e.pointerId) return
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y
+    if (active.role === 'find' && e.pointerType === 'touch') {
+      // Small swipes make fine corrections. Long swipes turn quickly.
+      const fine = e.currentTarget !== canvas
+      const turn = (v) =>
+        Math.sign(v) *
+        (Math.max(0, Math.abs(v) - 3) * 0.0035 +
+          (fine ? 0 : Math.max(0, Math.abs(v) - 42) * 0.0035))
+      const tilt = Math.sign(dy) * Math.max(0, Math.abs(dy) - 5) * 0.002
+      const sensitivity = (zoom ? 0.55 : 1) * (fine ? 0.7 : 1)
+      yaw = drag.yaw - turn(dx) * sensitivity
+      pitch = T.MathUtils.clamp(
+        drag.pitch + tilt * sensitivity,
+        active.indoor ? -0.38 : 0.025,
+        0.68,
+      )
+      return
+    }
     if (Math.abs(dx) + Math.abs(dy) > 6) drag.moved = true
     yaw = drag.yaw - dx * (zoom ? 0.002 : 0.005)
     pitch =
@@ -934,11 +986,15 @@ export function createWorld(canvas, send) {
   }
   canvas.onpointerup = (e) => {
     if (drag?.id === e.pointerId) {
-      if (!drag.moved) click(e)
+      if (!drag.moved && !(active.role === 'find' && e.pointerType === 'touch'))
+        click(e)
       drag = null
     }
   }
-  canvas.onpointercancel = () => (drag = null)
+  function cancelDrag(e) {
+    if (drag?.id === e.pointerId) drag = null
+  }
+  canvas.onpointercancel = canvas.onlostpointercapture = cancelDrag
   window.addEventListener('keydown', (e) => {
     if (active && !document.querySelector('dialog[open]')) {
       if (active.role === 'find' && e.code === 'Space') {

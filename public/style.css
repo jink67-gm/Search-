@@ -731,3 +731,29 @@ dialog {
 #practiceTip {
   word-break: keep-all;
 }
+@media (any-pointer: coarse) {
+  #stick {
+    display: grid;
+  }
+  #keys {
+    display: none;
+  }
+  #arena:has(#scanner) #stick {
+    width: clamp(100px, 26vmin, 128px);
+    height: clamp(100px, 26vmin, 128px);
+  }
+  #scanner {
+    right: 5vw;
+    gap: 14px;
+  }
+  #scanner #fire {
+    width: clamp(80px, 21vmin, 104px);
+    height: clamp(80px, 21vmin, 104px);
+    touch-action: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  #zoom[aria-pressed='true'] {
+    background: #ffda48;
+  }
+}
