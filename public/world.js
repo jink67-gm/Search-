@@ -1,7 +1,15 @@
 import { elevation, walls, halls, clearance, visible } from './museum.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from './rounded.js'
-import { zones, aimCamera, scan, moves, motionDurationMs } from './rules.js'
+import {
+  zones,
+  aimCamera,
+  scan,
+  moves,
+  motionDurationMs,
+  bigMotionMs,
+  rapidIntervalMs,
+} from './rules.js'
 const motionSeconds = motionDurationMs / 1000
 const X = (n) => (n - 400) / 20,
   Z = (n) => (n - 274) / 20
@@ -236,11 +244,20 @@ function robot(detective) {
     const arm = part(body.g, s * 0.5, 1.235, 0)
     arm.ball(suit, 0, -0.105, 0, 0.19, 0.264, 0.19, 14)
     arm.cyl(dark, 0, -0.36, 0, 0.125, 0.23)
-    arm.cyl(suit, 0, -0.495, 0, 0.143, 0.2, 1.14)
-    arm.cyl(trim, 0, -0.568, 0, 0.149, 0.053)
+    const bends = !detective && s === -1
+    const elbow = bends ? part(arm.g, 0, -0.36, 0) : null
+    const forearm = bends ? part(elbow.g, 0, 0.36, 0) : arm
+    if (bends) {
+      elbow.g.name = 'elbow'
+      elbow.ball(dark, 0, 0, 0, 0.133)
+      elbow.bake()
+    }
+    forearm.cyl(suit, 0, -0.495, 0, 0.143, 0.2, 1.14)
+    forearm.cyl(trim, 0, -0.568, 0, 0.149, 0.053)
     // Apply wrist twist along the arm before the shoulder swings.
     arm.g.rotation.order = 'XZY'
-    robotHand(arm, s)
+    robotHand(forearm, s)
+    if (bends) forearm.bake()
     if (detective && s === -1) {
       arm.g.userData.hasScanner = true
       // The handle crosses the palm, parallel to the finger hinge.
@@ -286,17 +303,28 @@ function robot(detective) {
   body.bake()
   return root
 }
-function pose(model, t, move, hero = false, elapsed = 0) {
-  const progress = T.MathUtils.clamp(elapsed / motionSeconds, 0, 1)
+const saluteRotation = new T.Quaternion().setFromEuler(
+  new T.Euler(-2.48, 0, 0.64, 'XZY'),
+)
+const elbowRotation = new T.Quaternion()
+function pose(model, t, move, hero = false, elapsed = 0, big = false) {
+  const running = move === 'run'
+  const walking = running || move === 'walk'
+  const cycle = big ? bigMotionMs / 2000 : motionSeconds
+  const progress = T.MathUtils.clamp(
+    (big && elapsed >= cycle ? elapsed - cycle : elapsed) / cycle,
+    0,
+    1,
+  )
   const ease = T.MathUtils.smoothstep(
     Math.min(progress, 1 - progress),
     0,
     0.115,
   )
-  if (!hero && move && move !== 'walk') t = elapsed
+  if (!hero && move && !walking) t = progress * motionSeconds
   const body = model.children[1],
-    phase = t * 10,
-    step = move === 'walk' ? Math.sin(phase) : 0
+    phase = t * (running ? 15 : 10),
+    step = walking ? Math.sin(phase) * (running ? 1.28 : 1) : 0
   body.position.y =
     0.027 * Math.sin(t * 2.6) +
     0.064 * Math.abs(step) +
@@ -311,9 +339,39 @@ function pose(model, t, move, hero = false, elapsed = 0) {
   const flutter = Math.sin(beat * 5)
   const lift = Math.sin(beat / 2) ** 4
   body.scale.setScalar(1)
-  body.rotation.x = 0
-  body.position.x = 0
+  body.rotation.order = 'YXZ'
+  body.rotation.x = running ? 0.14 : 0
+  body.position.x = body.position.z = 0
+  const floorSpin =
+    move === 'breakdance'
+      ? T.MathUtils.smoothstep(Math.min(progress, 1 - progress), 0, 0.24)
+      : 0
   switch (move) {
+    case 'salute':
+      body.rotation.x = 0.065 * ease
+      break
+    case 'breakdance': {
+      // Pivot around the upper back. The feet sweep above the floor.
+      const angle = -Math.PI * 0.5 * floorSpin
+      const turn = 4 * Math.PI * T.MathUtils.smoothstep(progress, 0.15, 0.85)
+      body.rotation.x = angle
+      body.rotation.y = turn
+      const offset = -1.4 * Math.sin(angle)
+      body.position.set(
+        Math.sin(turn) * offset,
+        0.6 * floorSpin + 0.32 * Math.sin(Math.PI * floorSpin),
+        Math.cos(turn) * offset,
+      )
+      break
+    }
+    case 'frog':
+      body.position.y += bounce * 0.98
+      body.rotation.x = 0.23 * ease
+      break
+    case 'tornado':
+      body.rotation.y = 4 * Math.PI * T.MathUtils.smoothstep(progress, 0, 1)
+      body.position.y += 0.7 * lift
+      break
     case 'wave':
       body.rotation.z = 0.14 * ease * sway
       body.position.y += 0.12 * bounce
@@ -372,6 +430,10 @@ function pose(model, t, move, hero = false, elapsed = 0) {
       body.rotation.x = (0.08 + 0.42 * Math.sin(beat) ** 4) * ease
       break
   }
+  if (big) {
+    body.rotation.z += 0.22 * sway * ease
+    if (move !== 'breakdance') body.position.y += 0.47 * bounce
+  }
   for (let i = 0; i < 2; i++) {
     const s = i ? 1 : -1,
       [ear, arm, leg] = body.children.slice(i * 3, i * 3 + 3)
@@ -390,12 +452,14 @@ function pose(model, t, move, hero = false, elapsed = 0) {
           : move === 'hop'
             ? 1.48
             : 0.23)
-    if (!hero && move && move !== 'walk')
+    if (!hero && move && !walking)
       arm.rotation.z = T.MathUtils.lerp(s * 0.23, arm.rotation.z, ease)
     arm.rotation.x = s * step * 0.66
-    const fingers = arm.children[0]
+    const elbow = arm.children[0].name === 'elbow' ? arm.children[0] : null
+    const fingers = elbow ? elbow.children[0].children[0] : arm.children[0]
     if (fingers.name === 'fingers') {
-      const grip = move === 'march' || move === 'ski' || move === 'cheer'
+      const grip =
+        running || move === 'march' || move === 'ski' || move === 'cheer'
       const rest = 0.58 + 0.12 * s * step
       fingers.rotation.x = -T.MathUtils.lerp(rest, grip ? 1.4 : 0.04, ease)
     }
@@ -411,6 +475,24 @@ function pose(model, t, move, hero = false, elapsed = 0) {
     ear.rotation.x = 0
     let spread
     switch (move) {
+      case 'salute':
+        if (i) spread = big ? 1.55 : 0.15
+        break
+      case 'breakdance':
+        spread = 0.95 + 0.23 * sway
+        arm.rotation.x = 0.47 * floorSpin
+        leg.rotation.z = s * (1.14 + 0.24 * sway) * floorSpin
+        leg.rotation.x = -(0.76 + s * 0.55 * Math.sin(beat * 3)) * floorSpin
+        break
+      case 'frog':
+        spread = 0.5 + 1.5 * bounce
+        leg.rotation.z = s * 1.05 * bounce
+        leg.rotation.x = -0.76 * bounce
+        break
+      case 'tornado':
+        spread = 1.6 + 0.98 * Math.sin(beat * 3)
+        leg.rotation.z = s * 0.76 * lift
+        break
       case 'ears':
         spread = 0.86 + 0.57 * Math.sin(phase)
         break
@@ -480,6 +562,19 @@ function pose(model, t, move, hero = false, elapsed = 0) {
         ? 0
         : T.MathUtils.smoothstep(Math.abs(arm.rotation.z), 0.35, 1.45)
       arm.rotation.y = -s * (Math.PI / 2) * (1 - open)
+    }
+    if (elbow) {
+      const liftArm = move === 'salute' ? ease : 0
+      // Extend the telescoping arm and fold the forearm toward the brow.
+      arm.children[1].scale.y = 1 + 0.58 * liftArm
+      elbow.position.y = -0.36 * arm.children[1].scale.y
+      elbow.scale.y = 1 + 0.21 * liftArm
+      elbow.quaternion.identity()
+      if (liftArm) {
+        arm.rotation.set(-2.32 * ease, 1.57 * (1 - ease), -0.23 - 0.55 * ease)
+        elbowRotation.copy(arm.quaternion).invert().multiply(saluteRotation)
+        elbow.quaternion.slerp(elbowRotation, ease)
+      }
     }
   }
 }
@@ -1005,6 +1100,12 @@ export function createWorld(canvas, send, sensitivity) {
   lite = true
   const pawn = robot(false)
   lite = false
+  const badge = new T.Mesh(
+    new T.OctahedronGeometry(0.22),
+    new T.MeshBasicMaterial({ color: 0x00efca }),
+  )
+  badge.scale.y = 1.45
+  badge.position.y = 3.65
   function model(id) {
     if (!models.has(id)) {
       const obj = (id === -1 ? detective : active ? pawn : bot).clone()
@@ -1058,11 +1159,18 @@ export function createWorld(canvas, send, sensitivity) {
     btn.textContent = zoom ? '축소' : '확대'
     btn.setAttribute('aria-pressed', String(zoom))
   }
+  let holding = null,
+    lastShot = -Infinity
   function fire() {
-    if (active?.role === 'find' && data && !data.cooldown)
-      send('scan', { yaw, pitch })
+    const now = performance.now()
+    if (active?.role !== 'find' || !data || data.cooldown) return
+    if (now - lastShot < (data.rapid ? rapidIntervalMs + 15 : 150)) return
+    lastShot = now
+    send('scan', { yaw, pitch })
   }
   function setRound(state) {
+    holding = null
+    lastShot = -Infinity
     zoom = false
     if (state?.role === 'hide') {
       reels ??= createReels(bot)
@@ -1079,9 +1187,15 @@ export function createWorld(canvas, send, sensitivity) {
       fireButton.onpointerdown = (e) => {
         touchPress = e.pointerType === 'touch'
         if (touchPress) beginDrag(e)
+        if (data?.rapid && holding === null) {
+          holding = e.pointerId
+          fireButton.setPointerCapture(e.pointerId)
+          fire()
+        }
       }
       fireButton.onpointermove = aim
       fireButton.onpointerup = (e) => {
+        if (holding === e.pointerId) holding = null
         if (drag?.id !== e.pointerId) return
         drag = null
         fire()
@@ -1161,13 +1275,20 @@ export function createWorld(canvas, send, sensitivity) {
     }
     data = m
     const visible = new Set()
-    for (const [id, x, z, act, angle, elapsed = 0] of m.hunter
+    for (const [id, x, z, act, angle, elapsed = 0, big = false] of m.hunter
       ? [...m.actors, m.hunter]
       : m.actors) {
       const o = model(id)
       if (!o.visible || o.userData.act !== act)
         o.started = (performance.now() - elapsed) / 1000
-      o.userData = { x: X(x), z: Z(z), act, angle }
+      const ally =
+        active.role === 'hide' && id !== active.me && m.allies?.includes(id)
+      o.userData = { x: X(x), z: Z(z), act, angle, big, ally }
+      if (ally && !o.badge) {
+        o.badge = badge.clone()
+        o.add(o.badge)
+      }
+      if (o.badge) o.badge.visible = !!ally
       if (!o.visible) {
         o.position.set(X(x), 0, Z(z))
         o.rotation.y = angle
@@ -1252,7 +1373,8 @@ export function createWorld(canvas, send, sensitivity) {
     if (Math.abs(dx) + Math.abs(dy) > 6) drag.moved = true
     yaw = drag.yaw - dx * gain * (zoom ? 0.002 : 0.005)
     // Match the detective's touch direction without changing mouse orbit.
-    const orbitY = e.pointerType === 'touch' && active.role === 'hide' ? dy : -dy
+    const orbitY =
+      e.pointerType === 'touch' && active.role === 'hide' ? dy : -dy
     pitch =
       active.role === 'find'
         ? T.MathUtils.clamp(
@@ -1270,6 +1392,7 @@ export function createWorld(canvas, send, sensitivity) {
     }
   }
   function cancelDrag(e) {
+    if (holding === e.pointerId) holding = null
     if (drag?.id === e.pointerId) drag = null
   }
   canvas.onpointercancel = canvas.onlostpointercapture = cancelDrag
@@ -1282,7 +1405,11 @@ export function createWorld(canvas, send, sensitivity) {
         if (!e.repeat) fire()
       }
       keys.add(e.code)
-      if (active.choices && !e.repeat) {
+      if (!e.repeat && (e.code === 'ShiftLeft' || e.code === 'ShiftRight'))
+        document.querySelector('#run:not([hidden])')?.click()
+      if (!e.repeat && e.code === 'KeyR')
+        document.querySelector('#salute:not([hidden])')?.click()
+      if (active.choices && models.get(active.me)?.visible && !e.repeat) {
         if (e.code === 'KeyQ') send('calm')
         if (e.code === 'KeyE') document.querySelector('#perform')?.click()
         if (e.key === '1' || e.key === '2')
@@ -1291,7 +1418,11 @@ export function createWorld(canvas, send, sensitivity) {
     }
   })
   window.addEventListener('keyup', (e) => keys.delete(e.code))
-  window.addEventListener('blur', () => keys.clear())
+  window.addEventListener('blur', () => {
+    keys.clear()
+    holding = null
+    drag = null
+  })
   const mini = (pos) => {
     const c = document.querySelector('#radar')?.getContext('2d')
     if (!c) return
@@ -1307,26 +1438,22 @@ export function createWorld(canvas, send, sensitivity) {
           (b.d * scale) / 10,
         )
     }
-    function point(x, z, r, col) {
-      c.fillStyle = col
-      c.beginPath()
-      c.arc(100 + x * scale, 58 + z * scale, r, 0, 2 * Math.PI)
-      c.fill()
+    if (!active.indoor) {
+      // Faint outlines are fixed landmarks, never live targets.
+      c.strokeStyle = '#a8c9e0aa'
+      for (const [x, y, r] of zones) {
+        c.beginPath()
+        c.arc(
+          100 + X(x) * scale,
+          58 + Z(y) * scale,
+          (r * scale) / 20,
+          0,
+          2 * Math.PI,
+        )
+        c.stroke()
+      }
     }
-    if (!active.indoor)
-      for (const [x, y, r] of zones) point(X(x), Z(y), r / 7, '#73b6a0')
-    const shown = (o) =>
-      !active.indoor ||
-      visible(
-        { x: 400 + 20 * pos.x, y: 274 + 20 * pos.z },
-        { x: 400 + 20 * o.position.x, y: 274 + 20 * o.position.z },
-      )
-    for (const [id, o] of models)
-      if (o.visible && id !== -1 && shown(o))
-        point(o.position.x, o.position.z, 2.55, '#ffe6a1')
-    if (data.hunter && shown(model(-1)))
-      point(X(data.hunter[1]), Z(data.hunter[2]), 4.5, '#ff5567')
-    if (root.visible) point(X(data.carrot[0]), Z(data.carrot[1]), 5, '#ff8b23')
+    if (!models.get(active.me)?.visible) return
     c.save()
     c.translate(100 + pos.x * scale, 58 + pos.z * scale)
     c.rotate(-yaw)
@@ -1354,7 +1481,17 @@ export function createWorld(canvas, send, sensitivity) {
             Math.sin(angle - o.rotation.y),
             Math.cos(angle - o.rotation.y),
           ) * k
-        pose(o, t + id, act, false, Math.max(0, t - o.started))
+        pose(o, t + id, act, false, Math.max(0, t - o.started), o.userData.big)
+        if (o.userData.ally) {
+          o.badge.rotation.y = t * 2
+          o.badge.visible =
+            !active.indoor ||
+            visible(
+              { x: 400 + 20 * own.position.x, y: 274 + 20 * own.position.z },
+              { x: 400 + 20 * x, y: 274 + 20 * z },
+            )
+          o.badge.position.y = Math.max(3.54, 3.45 + o.children[1].position.y)
+        }
       }
     // Keep zoomed keyboard aim precise even on devices without a mouse.
     const aimStep = Math.min(dt, 0.06) * (zoom ? 0.48 : 1)
@@ -1368,6 +1505,12 @@ export function createWorld(canvas, send, sensitivity) {
         find ? 0.68 : 0.78,
       )
     }
+    if (
+      data.rapid &&
+      (holding !== null || keys.has('Space')) &&
+      !document.querySelector('dialog[open]')
+    )
+      fire()
     const pos = own.position,
       s = Math.sin(yaw),
       c = Math.cos(yaw)

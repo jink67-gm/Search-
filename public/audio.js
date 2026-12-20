@@ -16,6 +16,9 @@ const cues = {
   found: [72, 76, 79, 84],
   carrot: [79, 86, 91],
   tick: [72],
+  signal: [67, 67, 0, 74, 0, 79],
+  success: [76, 83],
+  rapid: [60, 64, 67, 72, 76, 79],
   finish: [67, 72, 76, 79, 0, 84],
 }
 export const settings = {

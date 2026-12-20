@@ -651,10 +651,10 @@ dialog {
   gap: 8px;
   margin-bottom: 14px;
 }
-#teacherMode button[aria-pressed="true"] {
+#teacherMode button[aria-pressed='true'] {
   background: #ffda43;
 }
-#teacherMode button[aria-pressed="true"]::before {
+#teacherMode button[aria-pressed='true']::before {
   content: '✓ ';
 }
 #dashboard label {
@@ -974,5 +974,88 @@ dialog {
     left: calc(4vw + 146px);
     transform: none;
     max-width: calc(92vw - 446px);
+  }
+}
+
+/* Keep the sprint button clear of the joystick and the two action cards. */
+#run,
+#salute {
+  position: absolute;
+  color: var(--line);
+  font-size: 18px;
+  min-height: 48px;
+  touch-action: none;
+}
+#run {
+  left: 4vw;
+  bottom: 10vh;
+  background: #d8faff;
+  border-radius: 30px;
+  padding: 8px 15px 11px;
+  box-shadow:
+    inset 0 -4px #7bcedf,
+    0 3px var(--line);
+}
+#run svg {
+  width: 21px;
+  fill: #137392;
+}
+#run:disabled,
+#salute:disabled {
+  opacity: 1;
+  background: #c8d2dc;
+  box-shadow: none;
+}
+#run.running,
+#salute:disabled {
+  background: #63ffdd;
+}
+#salute {
+  top: max(13vh, 78px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 22px 14px;
+  font-size: 22px;
+  border-radius: 24px;
+}
+#time.rapid {
+  color: #ffeb73;
+  border-color: #ffda43;
+  background: #822951;
+}
+#time.rapid ~ #scanner #fire {
+  background: #ffdb49;
+  box-shadow:
+    inset 0 -5px #ec981f,
+    0 4px var(--line);
+}
+#meter.full div {
+  background: #ff8166;
+}
+.usingTouch #run {
+  bottom: calc(7vh + 148px);
+}
+@media (max-width: 1100px) {
+  #run {
+    bottom: calc(3vh + 78px);
+  }
+}
+@media (any-pointer: coarse) {
+  #run {
+    bottom: calc(7vh + 148px);
+  }
+}
+@media (max-height: 560px) {
+  #arena #run {
+    bottom: calc(6vh + 125px);
+    font-size: 15px;
+    padding-inline: 10px;
+    min-height: 40px;
+  }
+  #salute {
+    top: 17vh;
+    min-height: 42px;
+    font-size: 17px;
+    padding: 7px 14px 11px;
   }
 }

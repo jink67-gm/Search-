@@ -15,7 +15,12 @@ export const zones = [
 ]
 export const radius = 440
 export const motionDurationMs = 2250
+export const bigMotionMs = 3600
+export const rapidIntervalMs = 250
 export const moves = {
+  breakdance: '빙글빙글 바닥 윈드밀',
+  frog: '개구리 폴짝',
+  tornado: '회오리 만세',
   hop: '깡충 점프',
   wave: '만세 인사',
   ears: '쫑긋 귀',

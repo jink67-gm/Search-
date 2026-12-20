@@ -5,6 +5,8 @@ import {
   separate,
   moves,
   motionDurationMs,
+  bigMotionMs,
+  rapidIntervalMs,
   zones,
 } from './public/rules.js'
 import { createServer } from 'node:http'
@@ -224,6 +226,9 @@ function start(r) {
     phase: 'play',
     beam: null,
     started: Date.now(),
+    nextSignal: Date.now() + 20000,
+    signalEnd: 0,
+    lastScan: 0,
     hunter: r.freePractice
       ? null
       : {
@@ -289,9 +294,36 @@ function start(r) {
   }
   sync(r)
 }
+function gesture(a, action, now, big = false) {
+  a.action = action
+  a.big = big
+  a.actionStart = now
+  a.until = now + (big ? bigMotionMs : motionDurationMs)
+}
+function finale(r, now) {
+  return r.end !== null && r.end - now <= 15000
+}
+function scanDelay(r, now) {
+  return Math.max(
+    0,
+    (finale(r, now) ? r.lastScan + rapidIntervalMs : r.next) - now,
+  )
+}
+// A shared cue gives the robots five seconds to blend in with the crowd.
+function signal(r, alive, now) {
+  if (now < r.nextSignal || (r.end !== null && r.end - now < 24000)) return
+  r.signalEnd = now + 5000
+  r.nextSignal = now + 42000
+  for (const a of alive) {
+    a.saluted = false
+    a.saluteAt = a.auto ? now + randomInt(350, 2400) : r.signalEnd
+    if (a.special) a.clue = Math.max(a.clue + 5000, r.signalEnd + bigMotionMs)
+  }
+}
 function tick(r, now) {
   if (r.end !== null && now >= r.end) return finish(r, '시간이 다 됐어요!')
   const alive = r.actors.filter((a) => !a.caught)
+  signal(r, alive, now)
   const bodies = r.hunter ? [...alive, r.hunter] : alive
   for (const a of bodies) {
     if (a.auto && --a.change <= 0) target(a)
@@ -318,8 +350,11 @@ function tick(r, now) {
           break
         }
       }
-    const step = a === r.hunter ? 8 : 5
-    a.walk = dist > step / 2
+    const running = a.runUntil > now
+    const step = a === r.hunter ? (running ? 12 : 8) : running ? 9 : 5
+    const dancing = a.action === 'breakdance' && a.until > now
+    a.walk = !dancing && dist > step / 2
+    a.gait = a.walk ? (running ? 'run' : 'walk') : ''
     if (a.walk) {
       a.x += (dx / dist) * step
       a.y += (dy / dist) * step
@@ -331,11 +366,15 @@ function tick(r, now) {
       a.collected++
       a.carrot = r.freePractice || a.collected < 5 ? carrot(a) : null
     }
-    if (a.special && now >= a.clue) {
+    if (a.saluteAt && now >= a.saluteAt && !(a.until > now)) {
+      gesture(a, 'salute', now, !a.auto && !a.saluted)
+      a.saluteAt = 0
+    }
+    if (a.special && (a.perform || now >= a.clue) && !(a.until > now)) {
       if (r.freePractice) a.calm = 1
-      a.action = a.auto ? pick(motions) : a.chosen
+      gesture(a, a.auto ? pick(motions) : a.chosen, now, !a.perform)
+      a.perform = false
       if (!a.auto) deal(a)
-      a.until = now + motionDurationMs
       a.period = randomInt(11500, 16500)
       a.clue = now + a.period
     }
@@ -347,10 +386,10 @@ function tick(r, now) {
       a.id,
       Math.round(a.x),
       Math.round(a.y),
-      a.until > now ? a.action : a.walk ? 'walk' : '',
+      a.until > now ? a.action : a.gait,
       Number((a.angle || 0).toFixed(2)),
       // An observer can first see a gesture halfway through it.
-      ...(a.until > now ? [motionDurationMs - (a.until - now)] : []),
+      ...(a.until > now ? [now - a.actionStart, a.big] : []),
     ]
   })
   // Cull only behind solid walls. The camera handles partial cover.
@@ -358,8 +397,14 @@ function tick(r, now) {
     r.indoor && !r.solo
       ? actors.filter(([, x, y]) => !fullyOccluded(r.hunter, { x, y }))
       : actors
+  // Only live teammates receive these IDs. Neither the hunter nor spectators
+  // can use them to distinguish players from background robots.
+  const team = group(r)
+    .filter((p) => p.actor && !p.actor.caught)
+    .map((p) => p.actor.id)
   for (const p of group(r)) {
     const a = p.actor
+    const self = p === r.detective ? r.hunter : a
     send(p, {
       type: 'frame',
       actors: !a || a.caught ? renderable : actors,
@@ -367,7 +412,7 @@ function tick(r, now) {
         -1,
         Math.round(r.hunter.x),
         Math.round(r.hunter.y),
-        r.hunter.walk ? 'walk' : '',
+        r.hunter.gait,
         r.hunter.angle,
       ],
       beam: r.beam?.until > now ? r.beam : null,
@@ -383,7 +428,16 @@ function tick(r, now) {
       found: r.found,
       total: r.total,
       seconds: r.freePractice ? null : Math.ceil((r.end - now) / 1000),
-      cooldown: Math.max(0, Math.ceil((r.next - now) / 1000)),
+      allies:
+        a && !a.caught && team.length > 1
+          ? team.filter((id) => id !== a.id)
+          : undefined,
+      running: self?.runUntil > now,
+      runWait: Math.max(0, Math.ceil(((self?.runReady ?? 0) - now) / 1000)),
+      signal: Math.max(0, Math.ceil((r.signalEnd - now) / 1000)),
+      saluted: !!a?.saluted,
+      rapid: finale(r, now),
+      cooldown: finale(r, now) ? 0 : Math.ceil(scanDelay(r, now) / 1000),
       clue: a ? Math.ceil((a.clue - now) / 1000) : null,
       calm: a?.calm,
       carrot: a?.carrot,
@@ -519,7 +573,8 @@ function handle(ws, m, ip) {
     }
   }
   if (r.phase !== 'play') return
-  if (m.cmd === 'scan' && p === r.detective && now >= r.next) {
+  if (r.end !== null && now >= r.end) return finish(r, '시간이 다 됐어요!')
+  if (m.cmd === 'scan' && p === r.detective && !scanDelay(r, now)) {
     if (
       !Number.isFinite(m.yaw) ||
       !Number.isFinite(m.pitch) ||
@@ -534,8 +589,10 @@ function handle(ws, m, ip) {
       height,
       blocked,
     } = scan(r.hunter, r.actors, m.yaw, m.pitch)
+    r.lastScan = now
     r.beam = { x, y, height, until: now + 550, hit: !!a?.special }
     r.next = now + 700
+    if (!a && finale(r, now)) return
     if (!a) return notice(p, blocked ? '엄폐물에 막혔어요!' : '빗나갔어요!')
     if (a.special) {
       a.caught = now
@@ -546,11 +603,20 @@ function handle(ws, m, ip) {
     } else {
       r.miss++
       r.next = now + 5000
-      notice(p, '평범한 주민이에요. 5초 쉬어요!')
+      if (!finale(r, now)) notice(p, '평범한 주민이에요. 5초 쉬어요!')
     }
   }
   const a = p === r.detective ? r.hunter : p.actor
   if (!a || a.caught) return
+  if (m.cmd === 'run' && now >= (a.runReady ?? 0)) {
+    a.runUntil = now + 3000
+    a.runReady = now + 10000
+  }
+  if (m.cmd === 'salute' && a.special && now < r.signalEnd && !a.saluted) {
+    a.saluted = true
+    a.saluteAt = now
+    a.clue += 3000
+  }
   if (m.cmd === 'halt') {
     a.tx = a.x
     a.ty = a.y
@@ -563,9 +629,13 @@ function handle(ws, m, ip) {
   if (
     m.cmd === 'perform' &&
     a.special &&
-    (r.freePractice ? !(a.until > now) : now >= a.clue - a.period * 0.5)
+    !a.saluteAt &&
+    now >= r.signalEnd &&
+    !(a.until > now) &&
+    now < a.clue &&
+    (r.freePractice || now >= a.clue - a.period * 0.5)
   )
-    a.clue = now
+    a.perform = true
   if (m.cmd === 'move' && Number.isFinite(m.x) && Number.isFinite(m.y)) {
     if (a.indoor) {
       const dest = inside({ x: m.x, y: m.y })
@@ -576,7 +646,7 @@ function handle(ws, m, ip) {
     a.tx = Math.min(1058, Math.max(-258, m.x))
     a.ty = Math.min(652, Math.max(-104, m.y))
   }
-  if (m.cmd === 'calm' && a.calm && a.clue > now) {
+  if (m.cmd === 'calm' && !a.perform && a.calm && a.clue > now) {
     a.calm--
     a.clue += 10000
   }
