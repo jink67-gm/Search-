@@ -1171,7 +1171,9 @@ export function createWorld(canvas, send, sensitivity) {
   }
   canvas.onpointercancel = canvas.onlostpointercapture = cancelDrag
   window.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
     if (active && !document.querySelector('dialog[open]')) {
+      if (active.role === 'find' && e.code === 'KeyF' && !e.repeat) toggleZoom()
       if (active.role === 'find' && e.code === 'Space') {
         e.preventDefault()
         if (!e.repeat) fire()
@@ -1255,8 +1257,18 @@ export function createWorld(canvas, send, sensitivity) {
         }
         pose(o, t + id, act, false, t - o.started)
       }
-    if (keys.has('KeyJ')) yaw += dt * 2
-    if (keys.has('KeyL')) yaw -= dt * 2
+    // Keep zoomed keyboard aim precise even on devices without a mouse.
+    const aimStep = Math.min(dt, 0.06) * (zoom ? 0.48 : 1)
+    yaw += (Number(keys.has('KeyJ')) - Number(keys.has('KeyL'))) * aimStep * 2
+    const tilt = Number(keys.has('KeyK')) - Number(keys.has('KeyI'))
+    if (tilt) {
+      const find = active.role === 'find'
+      pitch = T.MathUtils.clamp(
+        pitch + tilt * aimStep * 0.8,
+        find ? (active.indoor ? -0.38 : 0.025) : 0.1,
+        find ? 0.68 : 0.78,
+      )
+    }
     const pos = own.position,
       s = Math.sin(yaw),
       c = Math.cos(yaw)

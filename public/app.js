@@ -10,6 +10,22 @@ for (const device of Object.keys(sensitivity)) {
   if (value >= 30 && value <= 200 && value % 5 === 0)
     sensitivity[device] = value
 }
+// Touch-capable laptops can switch input devices during a round.
+let touchInput = matchMedia('(pointer: coarse)').matches
+function inputMode(touch) {
+  touchInput = touch
+  document.documentElement.classList.toggle('usingTouch', touch)
+}
+inputMode(touchInput)
+window.addEventListener(
+  'pointerdown',
+  (event) => inputMode(event.pointerType === 'touch'),
+  true,
+)
+window.addEventListener('keydown', (event) => {
+  if (!event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey)
+    inputMode(false)
+})
 let world
 try {
   world = createWorld($('#world'), send, sensitivity)
@@ -42,7 +58,7 @@ function settingsPanel() {
     </div>`,
       )
       .join('')}
-    <p>숫자가 낮을수록 천천히 움직여요.</p>
+    <p>터치패드는 마우스 감도로 조절해요.</p>
     <div class="practiceRoles"><button id="musicToggle"></button><button id="fxToggle"></button></div>
     </div>`)
   for (const device of Object.keys(sensitivity)) {
@@ -91,8 +107,8 @@ $('#help').onclick = () => {
   cue('tap')
   show(`<h2>게임 방법</h2><div style="text-align:left">
  <p>① 선생님이 만든 방의 번호 6자리와 별명을 입력해요. 2~30명이 모이면 선생님이 시작해요.</p>
- <p>② 드래그로 둘러보고 바닥을 누르거나 WASD, 방향키로 움직여요. 휴대폰에서는 왼쪽 스틱도 쓸 수 있어요.</p>
- <p>③ <b>빨간 탐정</b>은 제한 시간 안에 특별한 동작을 하는 노란 로봇을 찾아요. 드래그로 중앙 조준선을 맞추고 클릭이나 스페이스바로 스캔해요. 터치 화면에서는 스캔 버튼을 누른 채 조준하고 손을 떼면 스캔해요. 틀리면 5초 쉬어요.</p>
+ <p>② 드래그로 둘러보고 바닥을 누르거나 WASD, 방향키로 움직여요. 태블릿에서는 왼쪽 스틱으로 움직여요.</p>
+ <p>③ <b>빨간 탐정</b>은 제한 시간 안에 특별한 동작을 하는 노란 로봇을 찾아요. 드래그로 중앙 조준선을 맞추고 클릭이나 스페이스바로 스캔해요. 키보드로는 J·L로 좌우, I·K로 위아래를 조준하고 F로 확대해요. 터치 화면에서는 스캔 버튼을 누른 채 조준하고 손을 떼면 스캔해요. 틀리면 5초 쉬어요.</p>
  <p>④ <b>숨는 친구</b>는 매장 진열대 뒤에서 동작을 하면 탐정에게 보이지 않아요. 룰렛이 멈추면 로봇 두 대를 보고 하나를 골라요. 동작을 할 때마다 룰렛이 다시 돌아요. 게이지가 절반이면 미리 할 수 있고, 꽉 차면 자동으로 나와요. 진정하기는 한 번만 10초, 당근은 3초씩 늦춰요.</p>
  <p>⑤ 모두 찾으면 탐정 승리! 한 명이라도 남으면 숨은 친구들이 이겨요.</p></div>
  <button style="width:100%" class="gold" id="ok">알겠어요!</button>`)
@@ -455,7 +471,7 @@ function render() {
       <canvas id="radar" width="200" height="116"></canvas></div>
       <div id="hint"><span id="info" role="status"></span></div>
       ${role === 'find' ? '<div id="reticle"></div><div id="scanner"><button id="zoom">확대</button><button id="fire">스캔</button></div>' : ''}
-      <div id="keys">WASD 이동　·　드래그로 둘러보기　·　J / L 회전</div>
+      <div id="keys">${role === 'watch' ? '' : 'WASD 이동 · '}드래그 또는 J L 좌우 · I K 상하</div>
       ${role !== 'watch' ? '<div id="stick"><div></div></div>' : ''}
       ${
         role === 'hide'
@@ -568,13 +584,13 @@ function update() {
       ? '탐정의 시점으로 관전 중'
       : frame.cooldown
         ? '스캔 충전 중 · ' + frame.cooldown + '초'
-        : navigator.maxTouchPoints > 0
+        : touchInput
           ? '스캔 버튼을 누른 채 조준하고 떼면 스캔!'
-          : '드래그로 조준 · 클릭 또는 스페이스로 스캔'
+          : '클릭 또는 스페이스로 스캔 · F 확대'
   if (!freePractice && state.solo && !state.indoor && !frame.cooldown) {
     info =
       frame.seconds > 142
-        ? '① WASD나 스틱으로 이동해 봐!'
+        ? '① WASD, 방향키 또는 스틱으로 이동해 봐!'
         : frame.seconds > 135
           ? '② 화면을 드래그해서 특별한 동작을 찾아봐!'
           : frame.seconds > 125
