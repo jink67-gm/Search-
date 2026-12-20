@@ -896,3 +896,47 @@ dialog {
     margin: 4px 0;
   }
 }
+
+/* Reserve the right column for the minimap and room controls on phones. */
+@media (max-width: 520px) {
+  #arena .hud,
+  #arena #hint,
+  #arena #time {
+    left: 2vw;
+    transform: none;
+    max-width: calc(96vw - max(112px, 35vw));
+    font-size: 13px;
+    padding: 5px 8px;
+  }
+  #arena #time {
+    top: calc(3vh + 54px);
+    font-size: 17px;
+  }
+  #arena #hint {
+    top: calc(3vh + 95px);
+    text-align: left;
+    word-break: keep-all;
+  }
+  #corner > div {
+    max-width: max(105px, 34vw);
+  }
+  #area {
+    white-space: nowrap;
+  }
+  #arena #control {
+    width: min(200px, 61vw);
+    padding: 6px;
+    font-size: 13px;
+    bottom: 2vh;
+  }
+  #reels {
+    height: min(77px, 25vw);
+  }
+  #control .choices button {
+    font-size: 12px;
+    padding-inline: 2px;
+  }
+  #stick {
+    left: 3vw;
+  }
+}

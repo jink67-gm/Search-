@@ -84,6 +84,9 @@ function show(html) {
   content.querySelector('input')?.focus()
 }
 $('.close').onclick = () => dialog.close()
+dialog.addEventListener('close', () => {
+  if (!dialog.open && !state && !room.hidden) reset()
+})
 $('#help').onclick = () => {
   cue('tap')
   show(`<h2>게임 방법</h2><div style="text-align:left">
@@ -232,12 +235,12 @@ function connect(data) {
     setPlaying(false)
     if (e.code === 1000 || e.code === 1005)
       return reset('다른 탭에서 접속했거나 연결이 끝났어요.')
-    if (sessionStorage.game) {
+    const resume = savedSession()
+    if (resume && (state || data.cmd === 'resume')) {
       show('<p>다시 연결하고 있어요…</p>')
       state = null
       setTimeout(() => {
-        if (socket === ws && sessionStorage.game)
-          connect(JSON.parse(sessionStorage.game))
+        if (socket === ws) connect(resume)
       }, 1200)
     } else reset('서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.')
   }
@@ -422,7 +425,7 @@ function render() {
  <div>참가한 친구 · ${names.length} / ${state.limit}</div><div class="list">${names.map((n) => '<span>' + n + '</span>').join('')}</div>
  <p>선생님이 시작할 때까지 기다려 주세요.</p>${out}</section>`
   } else if (phase === 'end') {
-    const win = result.found === result.total
+    const win = result.total > 0 && result.found === result.total
     const label = win
       ? '탐정 승리!'
       : result.reason.includes('시간')
@@ -610,13 +613,36 @@ function update() {
   }
   $('#info').textContent = performance.now() < until ? toast : info
 }
-const inviteCode = new URLSearchParams(location.hash.slice(1)).get('room')
-if (/^[0-9]{6}$/.test(inviteCode)) {
-  history.replaceState(null, '', location.pathname)
-  if (sessionStorage.game) connect(JSON.parse(sessionStorage.game))
-  else {
-    entry(false)
-    $('[name=code]').value = inviteCode
-    $('[name=name]').focus()
+function readInvitation() {
+  const code = new URLSearchParams(location.hash.slice(1)).get('room')
+  if (!/^[0-9]{6}$/.test(code)) return
+  history.replaceState(null, '', location.pathname + location.search)
+  return code
+}
+function savedSession() {
+  try {
+    const saved = JSON.parse(sessionStorage.game || 'null')
+    if (
+      saved?.cmd === 'resume' &&
+      typeof saved.token === 'string' &&
+      /^[0-9]{6}$/.test(saved.code)
+    )
+      return { cmd: 'resume', token: saved.token, code: saved.code }
+  } catch {
+    sessionStorage.removeItem('game')
   }
-} else if (sessionStorage.game) connect(JSON.parse(sessionStorage.game))
+}
+function openInvitation(code) {
+  entry(false)
+  $('[name=code]').value = code
+  $('[name=name]').focus()
+}
+const inviteCode = readInvitation()
+const saved = savedSession()
+if (inviteCode && inviteCode !== saved?.code) openInvitation(inviteCode)
+else if (saved) connect(saved)
+window.addEventListener('hashchange', () => {
+  if (state || socket) return
+  const code = readInvitation()
+  if (code) openInvitation(code)
+})

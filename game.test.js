@@ -157,7 +157,13 @@ test('a full class gets one detective, 29 runners and a spectator host', async (
   assert.equal(roles.filter((m) => m.role === 'find').length, 1)
   const hidden = roles.filter((m) => m.role === 'hide')
   assert.equal(new Set(hidden.map((m) => m.me)).size, 29)
-  const frames = await Promise.all(students.map((s) => s.next('frame')))
+  const [watch, ...frames] = await Promise.all(
+    [host, ...students].map((s) => s.next('frame')),
+  )
+  const detective = frames[roles.findIndex((role) => role.role === 'find') - 1]
+  assert.deepEqual(watch.actors, detective.actors)
+  assert.equal(watch.choices, undefined)
+  assert.equal(detective.choices, undefined)
   assert.ok(
     frames.every(
       (m, i) =>

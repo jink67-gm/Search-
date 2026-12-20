@@ -36,8 +36,13 @@ const pick = (a) => a[randomInt(a.length)]
 const motions = Object.keys(moves)
 const seconds = 150
 function send(p, data) {
-  if (p.ws?.readyState === 1 && p.ws.bufferedAmount < 65536)
-    p.ws.send(JSON.stringify(data))
+  const ws = p.ws
+  if (ws?.readyState !== 1) return
+  // Only position updates can be replaced by the next frame. Losing a room
+  // transition would leave a slow client stuck in the previous phase.
+  if (ws.bufferedAmount >= 262144) return ws.terminate()
+  if (data.type === 'frame' && ws.bufferedAmount >= 65536) return
+  ws.send(JSON.stringify(data))
 }
 function notice(p, text) {
   send(p, { type: 'notice', text })
@@ -329,14 +334,16 @@ function tick(r, now) {
       Number((a.angle || 0).toFixed(2)),
     ]
   })
+  // The detective and all spectators share one line-of-sight calculation.
+  const inSight =
+    r.indoor && !r.solo
+      ? actors.filter(([, x, y]) => visible(r.hunter, { x, y }))
+      : actors
   for (const p of group(r)) {
     const a = p.actor
     send(p, {
       type: 'frame',
-      actors:
-        r.indoor && !r.solo && (!a || a.caught)
-          ? actors.filter(([, x, y]) => visible(r.hunter, { x, y }))
-          : actors,
+      actors: !a || a.caught ? inSight : actors,
       hunter: r.hunter && [
         -1,
         Math.round(r.hunter.x),
