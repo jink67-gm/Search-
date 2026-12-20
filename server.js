@@ -5,6 +5,7 @@ import {
   separate,
   moves,
   motionDurationMs,
+  bunnyJumpMs,
   bigMotionMs,
   rapidIntervalMs,
   zones,
@@ -301,7 +302,7 @@ function gesture(a, action, now, big = false) {
   a.action = action
   a.big = big
   a.actionStart = now
-  a.until = now + (big ? bigMotionMs : motionDurationMs)
+  a.until = now + (action === 'bunnyJump' ? bunnyJumpMs : big ? bigMotionMs : motionDurationMs)
 }
 function finale(r, now) {
   return r.end !== null && r.end - now <= 15000

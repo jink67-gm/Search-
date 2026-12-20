@@ -7,6 +7,7 @@ import {
   scan,
   moves,
   motionDurationMs,
+  bunnyJumpMs,
   bigMotionMs,
   rapidIntervalMs,
 } from './rules.js'
@@ -322,7 +323,7 @@ const elbowRotation = new T.Quaternion()
 function pose(model, t, move, hero = false, elapsed = 0, big = false) {
   const running = move === 'run'
   const walking = running || move === 'walk'
-  const cycle = big ? bigMotionMs / 2000 : motionSeconds
+  const cycle = move === 'bunnyJump' ? bunnyJumpMs / 1000 : big ? bigMotionMs / 2000 : motionSeconds
   const progress = T.MathUtils.clamp(
     (big && elapsed >= cycle ? elapsed - cycle : elapsed) / cycle,
     0,
@@ -345,7 +346,7 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
     move === 'spin' ? T.MathUtils.smoothstep(progress, 0, 1) * Math.PI * 2 : 0
   body.rotation.z = move === 'plane' ? 0.24 * Math.sin(t * 4) * ease : 0
   // Use the same local action clock for the cards and the in-world robot.
-  const beat = progress * Math.PI * 2
+  const beat = progress * Math.PI * (move === 'bunnyJump' ? 1 : 2)
   const sway = Math.sin(beat * 2)
   const jump = Math.sin(beat) ** 2
   const kick = Math.sin(beat * 3) * ease

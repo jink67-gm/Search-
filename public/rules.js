@@ -15,6 +15,7 @@ export const zones = [
 ]
 export const radius = 440
 export const motionDurationMs = 2250
+export const bunnyJumpMs = 1000
 export const bigMotionMs = 3600
 export const rapidIntervalMs = 250
 export const moves = {
