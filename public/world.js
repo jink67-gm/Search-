@@ -210,13 +210,17 @@ function robot(detective) {
       0,
     )
     if (!detective) {
-      // A dark joint, striped cuff and oversized blue mitten read from behind.
-      arm.ball(suit, 0, -0.095, 0, 0.2, 0.25, 0.2, 14)
-      arm.cyl(dark, 0, -0.39, 0, 0.122, 0.3)
-      arm.cyl(cream, 0, -0.555, 0, 0.198, 0.135)
-      arm.cyl(0x063779, 0, -0.65, 0, 0.211, 0.085)
-      arm.ball(0x1262df, 0, -0.82, 0.018, 0.246, 0.264, 0.237, 16)
-      arm.ball(0x1262df, -s * 0.166, -0.75, 0.157, 0.116)
+      // Keep the palm flat against the body and the thumb pointing forward.
+      const glove = 0x245095
+      arm.ball(suit, 0, -0.105, 0, 0.19, 0.264, 0.19, 14)
+      arm.cyl(dark, 0, -0.36, 0, 0.125, 0.23)
+      arm.cyl(suit, 0, -0.495, 0, 0.143, 0.2, 1.14)
+      arm.cyl(cream, 0, -0.588, 0, 0.158, 0.079)
+      arm.cyl(0x193863, 0, -0.647, 0, 0.151, 0.062)
+      arm.ball(glove, -s * 0.012, -0.806, 0.012, 0.155, 0.218, 0.197, 18).z =
+        -s * 0.1
+      arm.ball(glove, -s * 0.092, -0.783, 0.156, 0.077, 0.13, 0.08, 14).x =
+        -0.44
     } else {
       arm.ball(suit, 0, -0.203, 0, 0.175, 0.328, 0.19, 14)
       arm.cyl(trim, 0, -0.387, 0, 0.18, 0.097)
