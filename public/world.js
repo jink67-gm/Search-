@@ -1,7 +1,8 @@
 import { elevation, walls, halls, clearance, visible } from './museum.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from './rounded.js'
-import { zones, aimCamera, scan, moves } from './rules.js'
+import { zones, aimCamera, scan, moves, motionDurationMs } from './rules.js'
+const motionSeconds = motionDurationMs / 1000
 const X = (n) => (n - 400) / 20,
   Z = (n) => (n - 274) / 20
 const dark = 0x203050,
@@ -299,7 +300,7 @@ function robot(detective) {
   return root
 }
 function pose(model, t, move, hero = false, elapsed = 0) {
-  const progress = T.MathUtils.clamp(elapsed / 2.25, 0, 1)
+  const progress = T.MathUtils.clamp(elapsed / motionSeconds, 0, 1)
   const ease = T.MathUtils.smoothstep(
     Math.min(progress, 1 - progress),
     0,
@@ -536,7 +537,9 @@ function createReels(template) {
           const action = final
             ? choices[i]
             : pool[(index + j + i * 7 + Math.floor(start)) % pool.length]
-          const time = final ? Math.max(0, elapsed - duration) % 2.25 : 0.73
+          const time = final
+            ? Math.max(0, elapsed - duration) % motionSeconds
+            : 0.73
           actor.position.y = (travel - index - j) * 4.3
           actor.rotation.y = i ? -0.32 : 0.32
           pose(actor, time, action, false, time)
@@ -1163,16 +1166,18 @@ export function createWorld(canvas, send, sensitivity) {
   }
   function frame(m) {
     if (!active) return
-    if (m.beam && !data?.beam) {
+    if (m.beam && m.beam.until !== data?.beam?.until) {
       burst = m.beam
       burstStart = performance.now()
     }
     data = m
     const visible = new Set()
-    for (const [id, x, z, act, angle] of m.hunter
+    for (const [id, x, z, act, angle, elapsed = 0] of m.hunter
       ? [...m.actors, m.hunter]
       : m.actors) {
       const o = model(id)
+      if (!o.visible || o.userData.act !== act)
+        o.started = (performance.now() - elapsed) / 1000
       o.userData = { x: X(x), z: Z(z), act, angle }
       if (!o.visible) {
         o.position.set(X(x), 0, Z(z))
@@ -1184,7 +1189,7 @@ export function createWorld(canvas, send, sensitivity) {
     for (const [id, o] of models) if (!visible.has(id)) o.visible = false
   }
   function click(e) {
-    if (!data || active.role === 'watch') return
+    if (!data || !models.get(active.me)?.visible) return
     ray.setFromCamera(
       {
         x: (2 * e.clientX) / innerWidth - 1,
@@ -1330,7 +1335,7 @@ export function createWorld(canvas, send, sensitivity) {
         point(o.position.x, o.position.z, 2.55, '#ffe6a1')
     if (data.hunter && shown(model(-1)))
       point(X(data.hunter[1]), Z(data.hunter[2]), 4.5, '#ff5567')
-    if (data.carrot) point(X(data.carrot[0]), Z(data.carrot[1]), 5, '#ff8b23')
+    if (root.visible) point(X(data.carrot[0]), Z(data.carrot[1]), 5, '#ff8b23')
     c.save()
     c.translate(100 + pos.x * scale, 58 + pos.z * scale)
     c.rotate(-yaw)
@@ -1344,8 +1349,8 @@ export function createWorld(canvas, send, sensitivity) {
     c.restore()
   }
   function game(t, dt) {
-    const follow = models.get(active.me ?? -1) ?? model(-1)
-    const own = follow.visible ? follow : model(-1)
+    const follow = models.get(active.me)
+    const own = follow?.visible ? follow : model(-1)
     for (const [id, o] of models)
       if (o.visible) {
         const { x, z, act, angle } = o.userData,
@@ -1358,11 +1363,7 @@ export function createWorld(canvas, send, sensitivity) {
             Math.sin(angle - o.rotation.y),
             Math.cos(angle - o.rotation.y),
           ) * k
-        if (o.action !== act) {
-          o.action = act
-          o.started = t
-        }
-        pose(o, t + id, act, false, t - o.started)
+        pose(o, t + id, act, false, Math.max(0, t - o.started))
       }
     // Keep zoomed keyboard aim precise even on devices without a mouse.
     const aimStep = Math.min(dt, 0.06) * (zoom ? 0.48 : 1)
@@ -1382,12 +1383,7 @@ export function createWorld(canvas, send, sensitivity) {
     const key = (a, b) => Number(keys.has(a) || keys.has(b))
     const dx = key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft') + stick[0],
       dz = key('KeyS', 'ArrowDown') - key('KeyW', 'ArrowUp') + stick[1]
-    if (
-      t - lastInput > 0.077 &&
-      (dx || dz) &&
-      active.role !== 'watch' &&
-      follow.visible
-    ) {
+    if (t - lastInput > 0.077 && (dx || dz) && follow?.visible) {
       wasMoving = true
       const d = active.role === 'find' ? 34 : 26
       send('move', {
@@ -1464,7 +1460,7 @@ export function createWorld(canvas, send, sensitivity) {
       active.role !== 'find' ||
       !active.indoor ||
       camera.position.distanceTo(own.position) >= 3.85
-    root.visible = !!data.carrot && follow.visible && follow !== models.get(-1)
+    root.visible = !!data.carrot && !!follow?.visible
     if (root.visible) {
       root.position.set(
         X(data.carrot[0]),
@@ -1516,7 +1512,13 @@ export function createWorld(canvas, send, sensitivity) {
       o.visible = true
       o.position.set(x, 0, z)
       o.rotation.y = angle + 0.067 * Math.sin(t + id)
-      pose(o, t + id, id === 2 ? 'wave' : id === 1 ? 'walk' : '', id === -1)
+      pose(
+        o,
+        t + id,
+        id === 2 ? 'wave' : id === 1 ? 'walk' : '',
+        id === -1,
+        t % motionSeconds,
+      )
     }
     root.visible = beam.visible = false
     for (const o of particles) o.visible = false

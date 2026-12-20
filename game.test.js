@@ -44,9 +44,43 @@ async function setup(t) {
   }
   return { open, base }
 }
+test('game assets load and private files stay outside the public site', async (t) => {
+  const { base } = await setup(t)
+  for (const [type, files] of [
+    ['text/html', ['']],
+    ['text/css', ['style.css']],
+    [
+      'text/javascript',
+      [
+        'app',
+        'world',
+        'rules',
+        'museum',
+        'audio',
+        'qr',
+        'three',
+        'rounded',
+      ].map((name) => name + '.js'),
+    ],
+    ['font/woff2', ['font.woff2', 'latin.woff2']],
+  ]) {
+    for (const file of files) {
+      const res = await fetch('http://' + base + '/' + file)
+      assert.equal(res.status, 200, file)
+      assert.equal(res.headers.get('content-type').split(';')[0], type, file)
+      assert.ok((await res.arrayBuffer()).byteLength > 0, file)
+    }
+  }
+  for (const file of [
+    'server.js',
+    '.env.local',
+    'database.rules.json',
+    'package.json',
+  ])
+    assert.equal((await fetch('http://' + base + '/' + file)).status, 404, file)
+})
 test('teacher PIN and room access', async (t) => {
-  const { open, base } = await setup(t)
-  assert.equal((await fetch('http://' + base + '/server.js')).status, 404)
+  const { open } = await setup(t)
   const host = await open()
   host.send('create', { pin: 'bad' })
   assert.match((await host.next('error')).text, /PIN/)
@@ -343,6 +377,7 @@ test('solo hiding has no hunter, deadline or scans and supports actions, calm an
       f.actors.some(([id, , , act]) => id === room.me && act === move),
     )
     assert.equal(active.calm, 1)
+    assert.equal(active.actors.find(([id]) => id === room.me)[5], 0)
     assert.equal(new Set([...room.choices, ...active.choices]).size, 4)
     assert.equal(active.chosen, active.choices[0])
     s.send('reroll')
@@ -359,7 +394,11 @@ test('solo hiding has no hunter, deadline or scans and supports actions, calm an
     const restored = await resumed.next('room')
     assert.equal(restored.me, room.me)
     assert.deepEqual(restored.choices, rerolled.choices)
-    assert.equal((await resumed.next('frame')).hunter, null)
+    const afterResume = await resumed.next('frame')
+    assert.equal(afterResume.hunter, null)
+    const actor = afterResume.actors.find(([id]) => id === room.me)
+    assert.equal(actor[3], move)
+    assert.ok(actor[5] > 0)
     resumed.send('leave')
   }
 })

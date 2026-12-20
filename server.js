@@ -1,5 +1,12 @@
 import { visible, clearance, inside } from './public/museum.js'
-import { constrain, scan, separate, moves, zones } from './public/rules.js'
+import {
+  constrain,
+  scan,
+  separate,
+  moves,
+  motionDurationMs,
+  zones,
+} from './public/rules.js'
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { randomInt, randomUUID } from 'node:crypto'
@@ -318,7 +325,7 @@ function tick(r, now) {
       if (r.freePractice) a.calm = 1
       a.action = a.auto ? pick(motions) : a.chosen
       if (!a.auto) deal(a)
-      a.until = now + 2250
+      a.until = now + motionDurationMs
       a.period = randomInt(11500, 16500)
       a.clue = now + a.period
     }
@@ -332,6 +339,8 @@ function tick(r, now) {
       Math.round(a.y),
       a.until > now ? a.action : a.walk ? 'walk' : '',
       Number((a.angle || 0).toFixed(2)),
+      // An observer can first see a gesture halfway through it.
+      ...(a.until > now ? [motionDurationMs - (a.until - now)] : []),
     ]
   })
   // The detective and all spectators share one line-of-sight calculation.

@@ -14,6 +14,7 @@ export const zones = [
   [609, 379, 33],
 ]
 export const radius = 440
+export const motionDurationMs = 2250
 export const moves = {
   hop: '깡충 점프',
   wave: '만세 인사',
