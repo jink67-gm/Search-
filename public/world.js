@@ -248,6 +248,8 @@ function robot(detective) {
       arm.cyl(dark, 0, -0.36, 0, 0.125, 0.23)
       arm.cyl(suit, 0, -0.495, 0, 0.143, 0.2, 1.14)
       arm.cyl(trim, 0, -0.568, 0, 0.149, 0.053)
+      // Apply wrist twist along the arm before the shoulder swings.
+      arm.g.rotation.order = 'XZY'
       robotHand(arm, s)
     } else {
       arm.ball(suit, 0, -0.203, 0, 0.175, 0.328, 0.19, 14)
@@ -484,6 +486,11 @@ function pose(model, t, move, hero = false, elapsed = 0) {
     }
     if (spread !== undefined)
       arm.rotation.z = s * T.MathUtils.lerp(0.23, spread, ease)
+    if (fingers.name === 'fingers') {
+      // Palms face the thighs when lowered, then open forward as arms rise.
+      const open = T.MathUtils.smoothstep(Math.abs(arm.rotation.z), 0.35, 1.45)
+      arm.rotation.y = -s * (Math.PI / 2) * (1 - open)
+    }
   }
 }
 // One small transparent surface for both reels. Reuse it across rounds.
