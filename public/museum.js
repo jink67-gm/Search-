@@ -152,3 +152,39 @@ export function clearance(a, dx, dy, max = 1, pad = 0) {
   return limit
 }
 export const visible = (a, b) => clearance(a, b.x - a.x, b.y - a.y) === 1
+
+// Render visibility is deliberately wider than the scan and radar ray.
+// Only floor-to-ceiling walls can cover every part of a jumping robot.
+const solidWalls = walls.filter((b) =>
+  ['front', 'wall', 'ramp'].includes(b.kind),
+)
+const cameraMargin = 150 // 6.5 m spectator camera plus movement between frames
+const robotMargin = 60 // outstretched arms, leaning and interpolation
+
+// Project the two bounding boxes onto the wall's centre plane. Every possible
+// camera-to-robot ray must cross inside that wall before we drop the model.
+function covers(a, b, across, along, halfLength) {
+  if (Math.abs(a) <= cameraMargin || Math.abs(b) <= robotMargin || a * b >= 0)
+    return false
+  const near = Math.abs(a) - cameraMargin
+  const far = Math.abs(a) + cameraMargin
+  const first = near / (near + Math.abs(b) + robotMargin)
+  const last = far / (far + Math.abs(b) - robotMargin)
+  for (const t of [first, last]) {
+    const centre = across * (1 - t) + along * t
+    const spread = cameraMargin * (1 - t) + robotMargin * t
+    if (Math.abs(centre) + spread >= halfLength) return false
+  }
+  return true
+}
+export function fullyOccluded(camera, robot) {
+  return solidWalls.some((wall) => {
+    const ax = camera.x - wall.x,
+      ay = camera.y - wall.y
+    const bx = robot.x - wall.x,
+      by = robot.y - wall.y
+    return wall.w > wall.d
+      ? covers(ay, by, ax, bx, wall.w)
+      : covers(ax, bx, ay, by, wall.d)
+  })
+}

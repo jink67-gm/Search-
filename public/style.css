@@ -590,11 +590,6 @@ dialog {
     max-width: 58vw;
   }
 }
-#hint.safe {
-  background: #065748ed;
-  color: #bcffdb;
-  border-color: #53ffbe;
-}
 #dashboard {
   max-width: min(940px, 95vw);
   font-size: 18px;

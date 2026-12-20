@@ -109,7 +109,7 @@ $('#help').onclick = () => {
  <p>① 선생님이 만든 방의 번호 6자리와 별명을 입력해요. 선생님도 같이 할 수 있어요. 참가자가 2명 이상이면 시작해요.</p>
  <p>② 드래그로 둘러보고 바닥을 누르거나 WASD, 방향키로 움직여요. 태블릿에서는 왼쪽 스틱으로 움직여요.</p>
  <p>③ <b>빨간 탐정</b>은 제한 시간 안에 특별한 동작을 하는 노란 로봇을 찾아요. 드래그로 중앙 조준선을 맞추고 클릭이나 스페이스바로 스캔해요. 키보드로는 J·L로 좌우, I·K로 위아래를 조준하고 F로 확대해요. 터치 화면에서는 스캔 버튼을 누른 채 조준하고 손을 떼면 스캔해요. 틀리면 5초 쉬어요.</p>
- <p>④ <b>숨는 친구</b>는 매장 진열대 뒤에서 동작을 하면 탐정에게 보이지 않아요. 룰렛이 멈추면 로봇 두 대를 보고 하나를 골라요. 동작을 할 때마다 룰렛이 다시 돌아요. 게이지가 절반이면 미리 할 수 있고, 꽉 차면 자동으로 나와요. 진정하기는 한 번만 10초, 당근은 3초씩 늦춰요.</p>
+ <p>④ <b>숨는 친구</b>는 벽과 진열대를 이용해 숨을 수 있어요. 룰렛이 멈추면 로봇 두 대를 보고 하나를 골라요. 동작을 할 때마다 룰렛이 다시 돌아요. 게이지가 절반이면 미리 할 수 있고, 꽉 차면 자동으로 나와요. 진정하기는 한 번만 10초, 당근은 3초씩 늦춰요.</p>
  <p>⑤ 모두 찾으면 탐정 승리! 한 명이라도 남으면 숨은 친구들이 이겨요.</p></div>
  <button style="width:100%" class="gold" id="ok">알겠어요!</button>`)
   $('#ok').onclick = () => dialog.close()
@@ -621,33 +621,17 @@ function update() {
     const self = frame.actors.find((a) => a[0] === state.me)
     const alive = !!self
     const acting = !!moves[self?.[3]]
-    info = alive
-      ? '빨간 탐정을 피해 주민처럼 움직여 봐!'
-      : '들켰어요! 탐정 시점으로 관전 중'
-    if (freePractice) {
-      info = acting
-        ? '다음 동작을 골라 봐!'
-        : !frame.calm
-          ? '진정 성공! 다음 동작까지 10초 늘어났어.'
-          : frame.charge >= 50
-            ? '진정하기를 누르면 동작이 10초 늦춰져!'
-            : frame.collected
-              ? '주황색 점을 따라 다음 당근을 찾아봐!'
-              : '동작을 고르고 미리 하기를 눌러 봐!'
-    }
-    if (alive && frame.sheltered)
-      info =
-        frame.charge >= 50
-          ? '시야 차단 · 지금 미리 하기 가능!'
-          : '시야 차단 · 벽 뒤에 숨었어요!'
-    $('#hint').classList.toggle('safe', alive && frame.sheltered)
+    info = alive ? '' : '들켰어요! 탐정 시점으로 관전 중'
+    if (freePractice) info = '자유 연습 · 술래와 시간 제한이 없어요.'
     $('#control').hidden = !alive
     if (alive) updateReels(acting, freePractice)
     $('#meter div').style.width = frame.charge + '%'
     $('#calm').disabled = !frame.calm
     $('#stick').hidden = !alive
   }
-  $('#info').textContent = performance.now() < until ? toast : info
+  const message = performance.now() < until ? toast : info
+  $('#info').textContent = message
+  $('#hint').hidden = !message
 }
 function readInvitation() {
   const code = new URLSearchParams(location.hash.slice(1)).get('room')

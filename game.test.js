@@ -139,7 +139,9 @@ test('two students play, reconnect, calm, scan and restart', async (t) => {
   assert.equal(me, roles[i].me)
   rejoin.send('move', { x: 400, y: 439 })
   rejoin.send('stop')
-  find.send('scan', { yaw: 0, pitch: 0.17 })
+  // Aim above the robots so a random last-player hit cannot end the round
+  // before the beam frame and the teacher's stop command.
+  find.send('scan', { yaw: 0, pitch: -0.3 })
   await rejoin.next('frame', (m) => m.beam)
   const result = host.next('room', (m) => m.phase === 'end')
   host.send('stop')
@@ -198,15 +200,18 @@ test('a full class gets one detective, 29 runners and a spectator host', async (
   assert.deepEqual(watch.actors, detective.actors)
   assert.equal(watch.choices, undefined)
   assert.equal(detective.choices, undefined)
-  assert.ok(
-    frames.every(
-      (m, i) =>
-        m.total === 29 &&
-        (roles[i + 1].role === 'find'
-          ? m.actors.length < 44
-          : m.actors.length === 44),
-    ),
+  const all = frames.find((m) => m !== detective).actors
+  assert.equal(all.length, 44)
+  const [, x, y] = detective.hunter
+  assert.deepEqual(
+    detective.actors,
+    all.filter(([, ax, ay]) => !fullyOccluded({ x, y }, { x: ax, y: ay })),
   )
+  for (const m of frames) {
+    assert.equal(m.total, 29)
+    assert.ok(!('sheltered' in m))
+    if (m !== detective) assert.equal(m.actors.length, 44)
+  }
   host.send('stop')
   await host.next('room', (m) => m.phase === 'end')
   host.send('again')
@@ -249,7 +254,13 @@ test('hunter cannot cross a runner, even when pushing against a boundary', () =>
   }
 })
 
-import { halls, inside, visible, elevation } from './public/museum.js'
+import {
+  halls,
+  inside,
+  visible,
+  elevation,
+  fullyOccluded,
+} from './public/museum.js'
 const at = (x, z) => ({ x: 400 + x * 20, y: 274 + z * 20, indoor: true })
 test('all eight stores and both upper garden routes are connected on foot', () => {
   const queue = [[7, 11]],
@@ -279,6 +290,16 @@ test('all eight stores and both upper garden routes are connected on foot', () =
   assert.equal(elevation(-32), 4)
   assert.equal(elevation(-26), 2)
   assert.equal(elevation(-20), 0)
+})
+test('robots stay rendered past pillars, shelf edges and scan range while walls still block scans', () => {
+  const hunter = at(8, -3)
+  for (let x = 5; x <= 11; x += 0.25)
+    assert.equal(fullyOccluded(hunter, at(x, -11)), false)
+  assert.equal(visible(hunter, at(8, -11)), false)
+  assert.equal(fullyOccluded(at(-47, -17), at(-47, -25)), false)
+  assert.equal(fullyOccluded(at(10, 0), at(-40, 0)), true)
+  assert.equal(fullyOccluded(at(10, 10), at(-40, 10)), false)
+  assert.equal(fullyOccluded(at(-48, 10), at(48, 10)), false)
 })
 test('bookcases block movement, sight and scans, ramp supports uphill scanning', () => {
   const a = at(-47, -17),

@@ -1,4 +1,4 @@
-import { visible, clearance, inside } from './public/museum.js'
+import { fullyOccluded, clearance, inside } from './public/museum.js'
 import {
   constrain,
   scan,
@@ -353,16 +353,16 @@ function tick(r, now) {
       ...(a.until > now ? [motionDurationMs - (a.until - now)] : []),
     ]
   })
-  // The detective and all spectators share one line-of-sight calculation.
-  const inSight =
+  // Cull only behind solid walls. The camera handles partial cover.
+  const renderable =
     r.indoor && !r.solo
-      ? actors.filter(([, x, y]) => visible(r.hunter, { x, y }))
+      ? actors.filter(([, x, y]) => !fullyOccluded(r.hunter, { x, y }))
       : actors
   for (const p of group(r)) {
     const a = p.actor
     send(p, {
       type: 'frame',
-      actors: !a || a.caught ? inSight : actors,
+      actors: !a || a.caught ? renderable : actors,
       hunter: r.hunter && [
         -1,
         Math.round(r.hunter.x),
@@ -371,13 +371,6 @@ function tick(r, now) {
         r.hunter.angle,
       ],
       beam: r.beam?.until > now ? r.beam : null,
-      sheltered: !!(
-        r.hunter &&
-        r.indoor &&
-        a &&
-        !a.caught &&
-        !visible(r.hunter, a)
-      ),
       choices: a?.choices,
       chosen: a?.chosen,
       charge: a

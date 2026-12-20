@@ -974,7 +974,7 @@ export function createWorld(canvas, send, sensitivity) {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = software ? T.BasicShadowMap : T.PCFSoftShadowMap
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(42, 1, 0.08, 105)
+    camera = new T.PerspectiveCamera(42, 1, 0.08, 150)
   scene.fog = new T.FogExp2(0xbceaff, 0.024)
   scene.add(new T.HemisphereLight(0xfffaff, 0xffdfec, 1.63))
   const sun = new T.DirectionalLight(0xfff6df, 2.15)
