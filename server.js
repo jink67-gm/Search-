@@ -315,8 +315,8 @@ function signal(r, alive, now) {
   r.signalEnd = now + 5000
   r.nextSignal = now + 42000
   for (const a of alive) {
-    a.saluted = false
-    a.saluteAt = a.auto ? now + randomInt(350, 2400) : r.signalEnd
+    a.jumped = false
+    a.jumpAt = a.auto ? now + randomInt(350, 2400) : r.signalEnd
     if (a.special) a.clue = Math.max(a.clue + 5000, r.signalEnd + bigMotionMs)
   }
 }
@@ -366,9 +366,9 @@ function tick(r, now) {
       a.collected++
       a.carrot = r.freePractice || a.collected < 5 ? carrot(a) : null
     }
-    if (a.saluteAt && now >= a.saluteAt && !(a.until > now)) {
-      gesture(a, 'salute', now, !a.auto && !a.saluted)
-      a.saluteAt = 0
+    if (a.jumpAt && now >= a.jumpAt && !(a.until > now)) {
+      gesture(a, 'bunnyJump', now, !a.auto && !a.jumped)
+      a.jumpAt = 0
     }
     if (a.special && (a.perform || now >= a.clue) && !(a.until > now)) {
       if (r.freePractice) a.calm = 1
@@ -435,7 +435,7 @@ function tick(r, now) {
       running: self?.runUntil > now,
       runWait: Math.max(0, Math.ceil(((self?.runReady ?? 0) - now) / 1000)),
       signal: Math.max(0, Math.ceil((r.signalEnd - now) / 1000)),
-      saluted: !!a?.saluted,
+      jumped: !!a?.jumped,
       rapid: finale(r, now),
       cooldown: finale(r, now) ? 0 : Math.ceil(scanDelay(r, now) / 1000),
       clue: a ? Math.ceil((a.clue - now) / 1000) : null,
@@ -612,9 +612,9 @@ function handle(ws, m, ip) {
     a.runUntil = now + 3000
     a.runReady = now + 10000
   }
-  if (m.cmd === 'salute' && a.special && now < r.signalEnd && !a.saluted) {
-    a.saluted = true
-    a.saluteAt = now
+  if (m.cmd === 'bunnyJump' && a.special && now < r.signalEnd && !a.jumped) {
+    a.jumped = true
+    a.jumpAt = now
     a.clue += 3000
   }
   if (m.cmd === 'halt') {
@@ -629,7 +629,7 @@ function handle(ws, m, ip) {
   if (
     m.cmd === 'perform' &&
     a.special &&
-    !a.saluteAt &&
+    !a.jumpAt &&
     now >= r.signalEnd &&
     !(a.until > now) &&
     now < a.clue &&

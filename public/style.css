@@ -979,7 +979,7 @@ dialog {
 
 /* Keep the sprint button clear of the joystick and the two action cards. */
 #run,
-#salute {
+#bunnyJump {
   position: absolute;
   color: var(--line);
   font-size: 18px;
@@ -1001,16 +1001,16 @@ dialog {
   fill: #137392;
 }
 #run:disabled,
-#salute:disabled {
+#bunnyJump:disabled {
   opacity: 1;
   background: #c8d2dc;
   box-shadow: none;
 }
 #run.running,
-#salute:disabled {
+#bunnyJump:disabled {
   background: #63ffdd;
 }
-#salute {
+#bunnyJump {
   top: max(13vh, 78px);
   left: 50%;
   transform: translateX(-50%);
@@ -1052,7 +1052,7 @@ dialog {
     padding-inline: 10px;
     min-height: 40px;
   }
-  #salute {
+  #bunnyJump {
     top: 17vh;
     min-height: 42px;
     font-size: 17px;

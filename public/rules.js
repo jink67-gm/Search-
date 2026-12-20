@@ -18,6 +18,7 @@ export const motionDurationMs = 2250
 export const bigMotionMs = 3600
 export const rapidIntervalMs = 250
 export const moves = {
+  takeL: 'L을 가져가',
   breakdance: '빙글빙글 바닥 윈드밀',
   frog: '개구리 폴짝',
   tornado: '회오리 만세',

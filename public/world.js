@@ -257,7 +257,18 @@ function robot(detective) {
     // Apply wrist twist along the arm before the shoulder swings.
     arm.g.rotation.order = 'XZY'
     robotHand(forearm, s)
-    if (bends) forearm.bake()
+    if (bends) {
+      forearm.bake()
+      // Alternate forearm with the index finger and thumb extended.
+      const sign = part(elbow.g)
+      sign.cyl(suit, 0, -0.16, 0, 0.14, 0.29)
+      sign.cyl(trim, 0, -0.27, 0, 0.15, 0.06)
+      sign.box(dark, 0, -0.41, 0, 0.34, 0.26, 0.22, 0.05)
+      sign.box(cream, -0.09, -0.67, 0, 0.14, 0.47, 0.16, 0.04)
+      sign.box(cream, 0.16, -0.49, 0, 0.55, 0.14, 0.16, 0.04)
+      sign.bake()
+      sign.g.visible = false
+    }
     if (detective && s === -1) {
       arm.g.userData.hasScanner = true
       // The handle crosses the palm, parallel to the finger hinge.
@@ -303,8 +314,8 @@ function robot(detective) {
   body.bake()
   return root
 }
-const saluteRotation = new T.Quaternion().setFromEuler(
-  new T.Euler(-2.48, 0, 0.64, 'XZY'),
+const danceRotation = new T.Quaternion().setFromEuler(
+  new T.Euler(-2.86, 0, 0.08, 'XZY'),
 )
 const elbowRotation = new T.Quaternion()
 function pose(model, t, move, hero = false, elapsed = 0, big = false) {
@@ -335,6 +346,8 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
   // Use the same local action clock for the cards and the in-world robot.
   const beat = progress * Math.PI * 2
   const sway = Math.sin(beat * 2)
+  const jump = Math.sin(beat) ** 2
+  const kick = Math.sin(beat * 3) * ease
   const bounce = Math.sin(beat * 1.5) ** 2
   const flutter = Math.sin(beat * 5)
   const lift = Math.sin(beat / 2) ** 4
@@ -347,8 +360,17 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
       ? T.MathUtils.smoothstep(Math.min(progress, 1 - progress), 0, 0.24)
       : 0
   switch (move) {
-    case 'salute':
-      body.rotation.x = 0.065 * ease
+    case 'bunnyJump':
+      body.position.y += 0.84 * jump
+      body.position.x = 0.36 * Math.sin(beat) * ease
+      body.rotation.z = 0.17 * Math.sin(beat) * ease
+      body.scale.set(1 + 0.09 * sway, 1 - 0.09 * sway, 1)
+      break
+    case 'takeL':
+      body.position.x = -0.21 * kick
+      body.position.y += 0.24 * kick ** 2
+      body.rotation.z = 0.12 * kick
+      body.rotation.y = 0.19 * kick
       break
     case 'breakdance': {
       // Pivot around the upper back. The feet sweep above the floor.
@@ -432,7 +454,8 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
   }
   if (big) {
     body.rotation.z += 0.22 * sway * ease
-    if (move !== 'breakdance') body.position.y += 0.47 * bounce
+    if (move !== 'breakdance')
+      body.position.y += 0.47 * (move === 'bunnyJump' ? jump : bounce)
   }
   for (let i = 0; i < 2; i++) {
     const s = i ? 1 : -1,
@@ -475,8 +498,19 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
     ear.rotation.x = 0
     let spread
     switch (move) {
-      case 'salute':
-        if (i) spread = big ? 1.55 : 0.15
+      case 'bunnyJump':
+        spread = 0.54 + 1.58 * jump
+        ear.rotation.z = -s * (0.24 + (0.79 - 0.98 * jump) * ease)
+        leg.rotation.x = 1.03 * jump
+        leg.rotation.z = s * 0.48 * jump
+        break
+      case 'takeL':
+        if (i) {
+          spread = 0.56 + 0.13 * kick
+          arm.rotation.x = 0.38 * ease
+        }
+        leg.rotation.x = -1.38 * Math.max(0, s * kick)
+        leg.rotation.z = s * 0.42 * Math.max(0, s * kick)
         break
       case 'breakdance':
         spread = 0.95 + 0.23 * sway
@@ -564,15 +598,17 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
       arm.rotation.y = -s * (Math.PI / 2) * (1 - open)
     }
     if (elbow) {
-      const liftArm = move === 'salute' ? ease : 0
+      const liftArm = move === 'takeL' ? ease : 0
+      elbow.children[0].visible = liftArm < 0.5
+      elbow.children[2].visible = liftArm >= 0.5
       // Extend the telescoping arm and fold the forearm toward the brow.
       arm.children[1].scale.y = 1 + 0.58 * liftArm
       elbow.position.y = -0.36 * arm.children[1].scale.y
       elbow.scale.y = 1 + 0.21 * liftArm
       elbow.quaternion.identity()
       if (liftArm) {
-        arm.rotation.set(-2.32 * ease, 1.57 * (1 - ease), -0.23 - 0.55 * ease)
-        elbowRotation.copy(arm.quaternion).invert().multiply(saluteRotation)
+        arm.rotation.set(-2.18 * ease, 1.57 * (1 - ease), -0.23 - 0.36 * ease)
+        elbowRotation.copy(arm.quaternion).invert().multiply(danceRotation)
         elbow.quaternion.slerp(elbowRotation, ease)
       }
     }
@@ -1408,7 +1444,7 @@ export function createWorld(canvas, send, sensitivity) {
       if (!e.repeat && (e.code === 'ShiftLeft' || e.code === 'ShiftRight'))
         document.querySelector('#run:not([hidden])')?.click()
       if (!e.repeat && e.code === 'KeyR')
-        document.querySelector('#salute:not([hidden])')?.click()
+        document.querySelector('#bunnyJump:not([hidden])')?.click()
       if (active.choices && models.get(active.me)?.visible && !e.repeat) {
         if (e.code === 'KeyQ') send('calm')
         if (e.code === 'KeyE') document.querySelector('#perform')?.click()
