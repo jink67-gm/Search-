@@ -201,6 +201,8 @@ function deal(a) {
   }
   a.choices = next
   a.chosen = a.choices[0]
+  a.locked = false
+  a.perform = false
 }
 function start(r) {
   if (r.phase !== 'lobby') return
@@ -226,6 +228,7 @@ function start(r) {
     phase: 'play',
     beam: null,
     started: Date.now(),
+    secondHalf: false,
     nextSignal: Date.now() + 20000,
     signalEnd: 0,
     lastScan: 0,
@@ -317,12 +320,26 @@ function signal(r, alive, now) {
   for (const a of alive) {
     a.jumped = false
     a.jumpAt = a.auto ? now + randomInt(350, 2400) : r.signalEnd
-    if (a.special) a.clue = Math.max(a.clue + 5000, r.signalEnd + bigMotionMs)
+    if (a.special) a.clue = Math.max(a.clue, now) + 5000
   }
+}
+// The gauge pauses during the shared challenge and displays a percentage.
+function gauge(a, clock) {
+  const filled = a.period - (a.clue - clock)
+  return Math.max(0, Math.min(100, Math.floor((filled * 100) / a.period)))
 }
 function tick(r, now) {
   if (r.end !== null && now >= r.end) return finish(r, '시간이 다 됐어요!')
   const alive = r.actors.filter((a) => !a.caught)
+  if (!r.solo && !r.secondHalf && now >= (r.started + r.end) / 2) {
+    r.secondHalf = true
+    for (const a of alive) {
+      if (!a.special) continue
+      deal(a)
+      // Allow time to see both cards even if the gauge is nearly full.
+      a.chooseUntil = now + 5000
+    }
+  }
   signal(r, alive, now)
   const bodies = r.hunter ? [...alive, r.hunter] : alive
   for (const a of bodies) {
@@ -370,11 +387,18 @@ function tick(r, now) {
       gesture(a, 'bunnyJump', now, !a.auto && !a.jumped)
       a.jumpAt = 0
     }
-    if (a.special && (a.perform || now >= a.clue) && !(a.until > now)) {
+    if (
+      a.special &&
+      (a.perform || now >= a.clue) &&
+      !(a.until > now) &&
+      !a.jumpAt &&
+      now >= r.signalEnd &&
+      (a.locked || !(a.chooseUntil > now))
+    ) {
       if (r.freePractice) a.calm = 1
       gesture(a, a.auto ? pick(motions) : a.chosen, now, !a.perform)
       a.perform = false
-      if (!a.auto) deal(a)
+      a.locked = true
       a.period = randomInt(11500, 16500)
       a.clue = now + a.period
     }
@@ -418,12 +442,9 @@ function tick(r, now) {
       beam: r.beam?.until > now ? r.beam : null,
       choices: a?.choices,
       chosen: a?.chosen,
-      charge: a
-        ? Math.max(
-            0,
-            Math.min(100, Math.floor(100 * (1 - (a.clue - now) / a.period))),
-          )
-        : 0,
+      locked: a?.locked,
+      secondHalf: a ? r.secondHalf : undefined,
+      charge: a ? gauge(a, Math.max(now, r.signalEnd)) : 0,
       points: Math.max(0, r.found * 100 - r.miss * 10),
       found: r.found,
       total: r.total,
@@ -615,7 +636,9 @@ function handle(ws, m, ip) {
   if (m.cmd === 'bunnyJump' && a.special && now < r.signalEnd && !a.jumped) {
     a.jumped = true
     a.jumpAt = now
-    a.clue += 3000
+    // Remove 30 percentage points without banking a negative charge.
+    const filled = r.signalEnd + a.period - a.clue
+    a.clue += Math.max(0, Math.min(filled, a.period * 0.3))
   }
   if (m.cmd === 'halt') {
     a.tx = a.x
@@ -625,9 +648,13 @@ function handle(ws, m, ip) {
     a.nextRoll = now + 900
     deal(a)
   }
-  if (m.cmd === 'choose' && a.choices?.includes(m.move)) a.chosen = m.move
+  if (m.cmd === 'choose' && !a.locked && a.choices?.includes(m.move)) {
+    a.chosen = m.move
+    a.locked = true
+  }
   if (
     m.cmd === 'perform' &&
+    (a.locked || !r.secondHalf) &&
     a.special &&
     !a.jumpAt &&
     now >= r.signalEnd &&

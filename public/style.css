@@ -363,6 +363,7 @@ dialog {
 #meter div {
   height: 100%;
   background: #ffd149;
+  transition: width 100ms linear;
 }
 .choices {
   display: flex;
@@ -869,6 +870,14 @@ dialog {
   border-radius: 50%;
   z-index: 1;
   font-size: 0.85em;
+}
+#reels:has(.selected) button:not(.selected)::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  background: #142846ad;
+  z-index: 2;
 }
 #reels button.selected {
   border-color: #ffda49;

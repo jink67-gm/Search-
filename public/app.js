@@ -109,8 +109,8 @@ $('#help').onclick = () => {
  <p>① 선생님이 만든 방의 번호 6자리와 별명을 입력해요. 선생님도 같이 할 수 있어요. 참가자가 2명 이상이면 시작해요.</p>
  <p>② 드래그로 둘러보고 바닥을 누르거나 WASD, 방향키로 움직여요. 태블릿에서는 왼쪽 스틱으로 움직여요. 달리기 버튼이나 Shift를 누르면 3초 동안 빨라져요.</p>
  <p>③ <b>빨간 탐정</b>은 제한 시간 안에 특별한 동작을 하는 노란 로봇을 찾아요. 드래그로 중앙 조준선을 맞추고 클릭이나 스페이스바로 스캔해요. 키보드로는 J·L로 좌우, I·K로 위아래를 조준하고 F로 확대해요. 터치 화면에서는 스캔 버튼을 누른 채 조준하고 손을 떼면 스캔해요. 틀리면 5초 쉬어요. 마지막 15초에는 스캔 버튼이나 스페이스바를 길게 눌러 쉬지 않고 쏠 수 있어요.</p>
- <p>④ <b>숨는 친구</b>는 벽과 진열대를 이용해 숨을 수 있어요. 룰렛이 멈추면 로봇 두 대를 보고 하나를 골라요. 동작을 할 때마다 룰렛이 다시 돌아요. 게이지가 절반이면 미리 할 수 있고, 꽉 차면 선택한 동작이 더 크고 길게 나와요. 친구 머리 위 민트색 ◆ 표시는 숨는 친구끼리만 보여요. 진정하기는 한 번만 10초, 당근은 3초씩 늦춰요.</p>
- <p>⑤ <b>토끼 점프 미션</b> 신호음이 울리면 주민들이 귀를 쫑긋 세우고 두 번 뛰어요. 숨는 친구는 5초 안에 점프 버튼이나 R을 눌러요. 성공하면 다음 동작이 3초 늦춰져요. 놓치면 더 높이 네 번 뛰게 돼요!</p>
+ <p>④ <b>숨는 친구</b>는 벽과 진열대를 이용해 숨을 수 있어요. 룰렛이 멈추면 로봇 두 대를 보고 하나를 골라요. 고른 동작은 계속 유지돼요. 경기 절반이 지나면 딱 한 번 다시 골라요. 고르지 않으면 첫 동작 때 1번으로 정해져요. 동작을 하면 게이지가 비워져요. 절반부터 미리 할 수 있고, 꽉 차면 선택한 동작이 더 크고 길게 나와요. 친구 머리 위 민트색 ◆ 표시는 숨는 친구끼리만 보여요. 진정하기는 한 번만 10초, 당근은 3초씩 늦춰요.</p>
+ <p>⑤ <b>토끼 점프 미션</b> 신호음이 울리면 주민들이 귀를 쫑긋 세우고 두 번 뛰어요. 숨는 친구는 5초 안에 점프 버튼이나 R을 눌러요. 성공하면 게이지가 100칸 중 최대 30칸 줄어요. 놓치면 더 높이 네 번 뛰게 돼요!</p>
  <p>⑥ 모두 찾으면 탐정 승리! 한 명이라도 남으면 숨은 친구들이 이겨요.</p></div>
  <button style="width:100%" class="gold" id="ok">알겠어요!</button>`)
   $('#ok').onclick = () => dialog.close()
@@ -540,9 +540,9 @@ function updateReels(acting, freePractice) {
     cards[0].dataset.move !== frame.choices[0] ||
     cards[1].dataset.move !== frame.choices[1]
   ) {
-    rollingUntil = now + 900
-    world.spinReels(frame.choices, now / 1000)
-    cue('roll')
+    rollingUntil = frame.locked ? now : now + 900
+    world.spinReels(frame.choices, now / 1000 - (frame.locked ? 1 : 0))
+    if (!frame.locked) cue('roll')
     cards.forEach((card, i) => {
       card.dataset.move = frame.choices[i]
       card.ariaLabel = i + 1 + '번 ' + moves[frame.choices[i]]
@@ -550,17 +550,19 @@ function updateReels(acting, freePractice) {
   }
   const rolling = now < rollingUntil
   cards.forEach((card) => {
-    const picked = !rolling && card.dataset.move === frame.chosen
-    card.disabled = rolling
+    const picked = frame.locked && card.dataset.move === frame.chosen
+    card.disabled = rolling || frame.locked
     card.classList.toggle('selected', picked)
     card.setAttribute('aria-pressed', String(picked))
   })
   if (freePractice) $('#reroll').disabled = rolling
   $('#charge').textContent = rolling
     ? '돌리는 중…'
-    : '다음 동작 · ' + frame.clue + '초'
+    : (frame.locked ? '게이지' : frame.secondHalf ? '다시 선택' : '동작 선택') +
+      ' · ' + frame.charge + '%'
   $('#perform').disabled =
     rolling ||
+    (frame.secondHalf && !frame.locked) ||
     frame.signal > 0 ||
     acting ||
     (!freePractice && frame.charge < 50)
@@ -657,7 +659,7 @@ function update() {
     bunnyJump.disabled = frame.jumped
     if (!bunnyJump.hidden) {
       bunnyJump.textContent = frame.jumped
-        ? '✓ 점프 성공 · +3초'
+        ? '✓ 점프 성공 · 게이지 ↓'
         : (touchInput ? '토끼 점프' : 'R 토끼 점프') +
           ' · ' +
           frame.signal +
@@ -668,7 +670,7 @@ function update() {
     if (alive) updateReels(acting, freePractice)
     const full = acting && self[6] && self[3] !== 'bunnyJump'
     $('#meter').classList.toggle('full', !!full)
-    $('#meter div').style.width = (full ? 100 : frame.charge) + '%'
+    $('#meter div').style.width = frame.charge + '%'
     $('#calm').disabled = !frame.calm || full
     $('#stick').hidden = !alive
   }
