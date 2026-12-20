@@ -79,6 +79,15 @@ function part(parent, x = 0, y = 0, z = 0) {
       r,
     )
   }
+  // Resize a section before baking so the whole shell still costs one draw.
+  function fitSection(first, scale, offsetY) {
+    for (const { node } of shapes.slice(first)) {
+      node.position.multiplyScalar(scale)
+      node.position.y += offsetY
+      node.scale.multiplyScalar(scale)
+    }
+    return shapes.length
+  }
   function bake() {
     const pos = [],
       normal = [],
@@ -115,7 +124,7 @@ function part(parent, x = 0, y = 0, z = 0) {
     shapes.length = 0
     return g
   }
-  return { g, box, ball, cyl, bake }
+  return { g, box, ball, cyl, bake, fitSection }
 }
 const tex = document.createElement('canvas')
 tex.width = tex.height = 64
@@ -155,6 +164,7 @@ function robot(detective) {
   box(cream, 0, 0.67, -0.635, 0.31, 0.04, 0.036)
   box(dark, 0, 0.86, 0.423, 0.4, 0.27, 0.07, 0.03)
   box(0x6dfadd, 0, 0.87, 0.467, 0.28, 0.09, 0.02)
+  const headStart = detective ? 0 : body.fitSection(0, 0.87, 0.35)
   ball(suit, 0, 1.68, 0, 0.79, 0.68, 0.675, 24)
   ball(trim, 0, 1.63, 0.295, 0.737, 0.556, 0.466, 22)
   ball(cream, 0, 1.64, 0.36, 0.718, 0.526, 0.469, 28)
@@ -168,6 +178,7 @@ function robot(detective) {
   }
   ball(0x869db9, -0.34, 1.91, 0.643, 0.111, 0.035, 0.028).z = 0.45
   ball(0x869db9, -0.471, 1.835, 0.627, 0.032, 0.03, 0.026)
+  if (!detective) body.fitSection(headStart, 0.8, 0.564)
   if (detective) {
     cyl(dark, 0, 2.127, 0.06, 0.62, 0.115)
     ball(red, 0, 2.16, 0, 0.59, 0.27, 0.58, 20)
@@ -175,7 +186,12 @@ function robot(detective) {
     cyl(gold, 0, 2.29, 0.506, 0.133, 0.061, 1, 6).x = Math.PI / 2
   }
   for (const s of [-1, 1]) {
-    const ear = part(body.g, s * 0.322, 2.16, -0.08)
+    const ear = part(
+      body.g,
+      s * (detective ? 0.322 : 0.27),
+      detective ? 2.16 : 2.26,
+      -0.08,
+    )
     ear.ball(suit, 0, 0.29, 0, 0.155, 0.474, 0.137, 16)
     ear.ball(
       detective ? 0xff9986 : 0xffe899,
@@ -187,11 +203,26 @@ function robot(detective) {
       0.071,
     )
     ear.bake()
-    const arm = part(body.g, s * 0.476, 1.041, 0)
-    arm.ball(suit, 0, -0.203, 0, 0.175, 0.328, 0.19, 14)
-    arm.cyl(trim, 0, -0.387, 0, 0.18, 0.097)
-    arm.ball(dark, 0, -0.543, 0.032, 0.185, 0.213, 0.195, 14)
-    arm.ball(dark, -s * 0.12, -0.5, 0.114, 0.092)
+    const arm = part(
+      body.g,
+      s * (detective ? 0.476 : 0.5),
+      detective ? 1.041 : 1.235,
+      0,
+    )
+    if (!detective) {
+      // A dark joint, striped cuff and oversized blue mitten read from behind.
+      arm.ball(suit, 0, -0.095, 0, 0.2, 0.25, 0.2, 14)
+      arm.cyl(dark, 0, -0.39, 0, 0.122, 0.3)
+      arm.cyl(cream, 0, -0.555, 0, 0.198, 0.135)
+      arm.cyl(0x063779, 0, -0.65, 0, 0.211, 0.085)
+      arm.ball(0x1262df, 0, -0.82, 0.018, 0.246, 0.264, 0.237, 16)
+      arm.ball(0x1262df, -s * 0.166, -0.75, 0.157, 0.116)
+    } else {
+      arm.ball(suit, 0, -0.203, 0, 0.175, 0.328, 0.19, 14)
+      arm.cyl(trim, 0, -0.387, 0, 0.18, 0.097)
+      arm.ball(dark, 0, -0.543, 0.032, 0.185, 0.213, 0.195, 14)
+      arm.ball(dark, -s * 0.12, -0.5, 0.114, 0.092)
+    }
     if (detective && s === -1) {
       arm.cyl(0x5f423c, 0, -0.63, 0, 0.065, 0.76)
       arm.cyl(gold, 0, -0.914, 0, 0.083, 0.158)
@@ -216,10 +247,17 @@ function robot(detective) {
       arm.g.add(glass)
     }
     arm.bake()
-    const leg = part(body.g, s * 0.25, 0.516, 0)
-    leg.cyl(trim, 0, -0.148, 0, 0.178, 0.32)
-    leg.box(dark, 0, -0.355, 0.068, 0.416, 0.323, 0.55, 0.128)
-    leg.box(0x394462, 0, -0.45, 0.07, 0.426, 0.124, 0.552, 0.056)
+    const leg = part(body.g, s * 0.25, detective ? 0.516 : 0.8, 0)
+    if (!detective) {
+      leg.cyl(dark, 0, -0.285, 0, 0.143, 0.55)
+      leg.cyl(cream, 0, -0.419, 0, 0.175, 0.107)
+      leg.box(0x124ba9, 0, -0.61, 0.078, 0.42, 0.33, 0.61, 0.13)
+      leg.box(cream, 0, -0.74, 0.078, 0.438, 0.117, 0.63, 0.055)
+    } else {
+      leg.cyl(trim, 0, -0.148, 0, 0.178, 0.32)
+      leg.box(dark, 0, -0.355, 0.068, 0.416, 0.323, 0.55, 0.128)
+      leg.box(0x394462, 0, -0.45, 0.07, 0.426, 0.124, 0.552, 0.056)
+    }
     leg.bake()
   }
   body.bake()
@@ -254,6 +292,16 @@ function pose(model, t, move, hero = false, elapsed = 0) {
   body.rotation.x = 0
   body.position.x = 0
   switch (move) {
+    case 'wave':
+      body.rotation.z = 0.14 * ease * sway
+      body.position.y += 0.12 * bounce
+      break
+    case 'ears':
+      body.rotation.z = 0.2 * ease * sway
+      break
+    case 'windmill':
+      body.rotation.y = 0.6 * ease * Math.sin(beat)
+      break
     case 'penguin':
       body.rotation.z = 0.24 * sway * ease
       body.position.x = -0.23 * sway * ease
@@ -314,11 +362,11 @@ function pose(model, t, move, hero = false, elapsed = 0) {
     arm.rotation.z =
       s *
       (move === 'wave'
-        ? 2.53 + 0.34 * Math.sin(phase)
+        ? 2.22 + 0.32 * Math.sin(phase)
         : move === 'plane' || move === 'spin'
           ? 1.55
           : move === 'hop'
-            ? 1.13
+            ? 1.48
             : 0.23)
     if (!hero && move && move !== 'walk')
       arm.rotation.z = T.MathUtils.lerp(s * 0.23, arm.rotation.z, ease)
@@ -334,6 +382,13 @@ function pose(model, t, move, hero = false, elapsed = 0) {
     ear.rotation.x = 0
     let spread
     switch (move) {
+      case 'ears':
+        spread = 0.86 + 0.57 * Math.sin(phase)
+        break
+      case 'hop':
+        leg.rotation.x = 0.94 * bounce
+        leg.rotation.z = s * 0.42 * bounce
+        break
       case 'penguin':
         spread = 0.65 + s * 0.28 * sway
         leg.rotation.x = -0.68 * Math.max(0, s * sway) * ease
@@ -343,19 +398,24 @@ function pose(model, t, move, hero = false, elapsed = 0) {
         leg.rotation.x = 0.55 * bounce
         break
       case 'rocket':
-        spread = 2.75
+        spread = 2.59
         ear.rotation.x = -0.7 * lift
         break
       case 'march':
-        arm.rotation.x = s * Math.sin(beat * 3) * ease
+        spread = 0.52 + s * 0.32 * Math.sin(beat * 3)
+        arm.rotation.x = s * 1.25 * Math.sin(beat * 3) * ease
+        leg.rotation.z = s * 0.24 * ease
         leg.rotation.x = -arm.rotation.x
         break
       case 'balance':
         spread = 1.5 + s * 0.38 * flutter
-        if (i) leg.rotation.x = -1.32 * ease
+        if (i) {
+          leg.rotation.x = -1.12 * ease
+          leg.rotation.z = 0.9 * ease
+        }
         break
       case 'windmill':
-        spread = 0.32
+        spread = 0.63
         arm.rotation.x = s * 2 * beat
         break
       case 'star':
@@ -371,13 +431,14 @@ function pose(model, t, move, hero = false, elapsed = 0) {
         ear.rotation.z -= s * 0.52 * bounce
         break
       case 'cheer':
-        spread = 1.53 + s * 1.15 * Math.sin(beat * 3)
+        spread = 1.53 + s * 0.96 * Math.sin(beat * 3)
         break
       case 'ski':
         arm.rotation.x = (0.46 + s * 0.91 * sway) * ease
         leg.rotation.z = -0.29 * sway * ease
         break
       case 'sleep':
+        spread = 0.95 - 0.62 * Math.sin(beat) ** 4
         ear.rotation.x = 1.08 * ease * Math.sin(beat) ** 4
         arm.rotation.x = -0.42 * ease
         break
@@ -392,9 +453,9 @@ function createReels(template) {
   view.setSize(480, 200, false)
   view.domElement.setAttribute('aria-hidden', 'true')
   const stage = new T.Scene()
-  const camera = new T.OrthographicCamera(-2.46, 2.46, 2.05, -2.05, 0.1, 30)
+  const camera = new T.OrthographicCamera(-2.58, 2.58, 2.15, -2.15, 0.1, 30)
   camera.position.set(0, 2.25, 10)
-  camera.lookAt(0, 1.65, 0)
+  camera.lookAt(0, 1.84, 0)
   const light = new T.DirectionalLight(0xfff5dd, 2.2)
   light.position.set(-4, 6, 5)
   stage.add(light, new T.HemisphereLight(0xffffff, 0xffe0c8, 2))
@@ -430,7 +491,7 @@ function createReels(template) {
             ? choices[i]
             : pool[(index + j + i * 7 + Math.floor(start)) % pool.length]
           const time = final ? Math.max(0, elapsed - duration) % 2.25 : 0.73
-          actor.position.y = (travel - index - j) * 4.1
+          actor.position.y = (travel - index - j) * 4.3
           actor.rotation.y = i ? -0.32 : 0.32
           pose(actor, time, action, false, time)
         }
