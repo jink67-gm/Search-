@@ -585,11 +585,19 @@ test('team markers, sprint, bunny jump, full gauge and last 15 seconds use serve
   assert.equal(picked.chosen, half.choices[1])
   a.send('choose', { move: half.choices[0] })
   a.send('reroll')
-  advance(14700)
+  // The randomized gauge can take up to 16.5s. After 10s the new
+  // gesture is either already playing or ready for manual activation.
+  advance(10000)
+  const readyFrame = await a.next('frame', (m) => m.seconds === 20)
+  if (self(readyFrame, one.me)[3] !== half.choices[1]) {
+    assert.ok(readyFrame.charge >= 50)
+    a.send('perform')
+    await a.next('frame', (m) => self(m, one.me)[3] === half.choices[1])
+  }
+  advance(4700)
   const later = await a.next('frame', (m) => m.seconds === 16)
   assert.equal(later.chosen, half.choices[1])
   assert.deepEqual(later.choices, half.choices)
-  assert.ok([picked, later].some((f) => self(f, one.me)[3] === half.choices[1]))
   const shoot = () => hunter.send('scan', { yaw: 0, pitch: -0.3 })
   shoot()
   const shot = await hunter.next('frame', (m) => m.beam)
