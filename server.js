@@ -319,7 +319,7 @@ function signal(r, alive, now) {
   r.nextSignal = now + 42000
   for (const a of alive) {
     a.jumped = false
-    a.jumpAt = a.auto ? now + randomInt(350, 2400) : r.signalEnd
+    a.jumpAt = a.auto ? now + 800 : 0
     if (a.special) a.clue = Math.max(a.clue, now) + 5000
   }
 }
@@ -384,7 +384,7 @@ function tick(r, now) {
       a.carrot = r.freePractice || a.collected < 5 ? carrot(a) : null
     }
     if (a.jumpAt && now >= a.jumpAt && !(a.until > now)) {
-      gesture(a, 'bunnyJump', now, !a.auto && !a.jumped)
+      gesture(a, 'bunnyJump', now, false)
       a.jumpAt = 0
     }
     if (
@@ -636,9 +636,6 @@ function handle(ws, m, ip) {
   if (m.cmd === 'bunnyJump' && a.special && now < r.signalEnd && !a.jumped) {
     a.jumped = true
     a.jumpAt = now
-    // Remove 30 percentage points without banking a negative charge.
-    const filled = r.signalEnd + a.period - a.clue
-    a.clue += Math.max(0, Math.min(filled, a.period * 0.3))
   }
   if (m.cmd === 'halt') {
     a.tx = a.x
