@@ -86,8 +86,14 @@ test('two students play, reconnect, calm, scan and restart', async (t) => {
   const first = await hide.next('frame')
   assert.ok(first.carrot)
   assert.equal(new Set(roles[i].choices).size, 2)
+  hide.send('reroll')
   hide.send('choose', { move: roles[i].choices[1] })
-  await hide.next('frame', (m) => m.chosen === roles[i].choices[1])
+  const picked = await hide.next(
+    'frame',
+    (m) => m.chosen === roles[i].choices[1],
+  )
+  assert.deepEqual(picked.choices, roles[i].choices)
+  assert.equal((await find.next('frame')).choices, undefined)
   assert.equal((await find.next('frame')).carrot, undefined)
   hide.send('calm')
   const calm = await hide.next('frame', (m) => m.calm === 0)
@@ -331,9 +337,22 @@ test('solo hiding has no hunter, deadline or scans and supports actions, calm an
       f.actors.some(([id, , , act]) => id === room.me && act === move),
     )
     assert.equal(active.calm, 1)
+    assert.equal(new Set([...room.choices, ...active.choices]).size, 4)
+    assert.equal(active.chosen, active.choices[0])
+    s.send('reroll')
+    const rerolled = await s.next(
+      'frame',
+      (f) => f.choices[0] !== active.choices[0],
+    )
+    assert.equal(new Set([...active.choices, ...rerolled.choices]).size, 4)
+    s.send('choose', { move })
+    const checked = await s.next('frame')
+    assert.equal(checked.chosen, rerolled.choices[0])
     const resumed = await open()
     resumed.send('resume', { code: room.code, token: room.token })
-    assert.equal((await resumed.next('room')).me, room.me)
+    const restored = await resumed.next('room')
+    assert.equal(restored.me, room.me)
+    assert.deepEqual(restored.choices, rerolled.choices)
     assert.equal((await resumed.next('frame')).hunter, null)
     resumed.send('leave')
   }

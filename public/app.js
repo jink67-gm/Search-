@@ -90,7 +90,7 @@ $('#help').onclick = () => {
  <p>① 선생님이 만든 방의 번호 6자리와 별명을 입력해요. 2~30명이 모이면 선생님이 시작해요.</p>
  <p>② 드래그로 둘러보고 바닥을 누르거나 WASD, 방향키로 움직여요. 휴대폰에서는 왼쪽 스틱도 쓸 수 있어요.</p>
  <p>③ <b>빨간 탐정</b>은 제한 시간 안에 특별한 동작을 하는 노란 로봇을 찾아요. 드래그로 중앙 조준선을 맞추고 클릭이나 스페이스바로 스캔해요. 터치 화면에서는 스캔 버튼을 누른 채 조준하고 손을 떼면 스캔해요. 틀리면 5초 쉬어요.</p>
- <p>④ <b>숨는 친구</b>는 매장 진열대 뒤에서 동작을 하면 탐정에게 보이지 않아요. 두 동작 중 하나를 골라요. 게이지가 절반이면 미리 할 수 있고, 꽉 차면 자동으로 나와요. 진정하기는 한 번만 10초, 당근은 3초씩 늦춰요.</p>
+ <p>④ <b>숨는 친구</b>는 매장 진열대 뒤에서 동작을 하면 탐정에게 보이지 않아요. 룰렛이 멈추면 로봇 두 대를 보고 하나를 골라요. 동작을 할 때마다 룰렛이 다시 돌아요. 게이지가 절반이면 미리 할 수 있고, 꽉 차면 자동으로 나와요. 진정하기는 한 번만 10초, 당근은 3초씩 늦춰요.</p>
  <p>⑤ 모두 찾으면 탐정 승리! 한 명이라도 남으면 숨은 친구들이 이겨요.</p></div>
  <button style="width:100%" class="gold" id="ok">알겠어요!</button>`)
   $('#ok').onclick = () => dialog.close()
@@ -457,9 +457,10 @@ function render() {
       ${
         role === 'hide'
           ? `<section id="control">
-      <div id="charge"></div><div id="meter"><div></div></div>
-      <div class="choices">${state.choices.map((m, i) => '<button data-move="' + m + '">' + (i + 1) + ' ' + moves[m] + '</button>').join('')}</div>
-      <div class="choices"><button id="perform">E 미리 하기</button><button id="calm">Q 진정하기</button></div></section>`
+      <div class="rollHeader"><span id="charge"></span>${solo ? '<button id="reroll" disabled>↻ 다시 돌리기</button>' : ''}</div>
+      <div id="meter"><div></div></div>
+      <div id="reels">${[1, 2].map((n) => '<button disabled data-move=""><span>' + n + '</span></button>').join('')}</div>
+      <div class="choices"><button id="perform" disabled>E 미리 하기</button><button id="calm">Q 진정하기</button></div></section>`
           : ''
       }
     </section>`
@@ -470,10 +471,14 @@ function render() {
       }
     if ($('#stop')) $('#stop').onclick = () => send('stop')
     if ($('#calm')) {
+      if ($('#reroll')) $('#reroll').onclick = () => send('reroll')
       $('#calm').onclick = () => send('calm')
       $('#perform').onclick = () => send('perform')
       for (const b of document.querySelectorAll('[data-move]'))
-        b.onclick = () => send('choose', { move: b.dataset.move })
+        b.onclick = () => {
+          send('choose', { move: b.dataset.move })
+          cue('tap')
+        }
     }
     world.setRound(state)
     $('#playSound').innerHTML = $('#sound').innerHTML
@@ -482,6 +487,36 @@ function render() {
     cue('start')
   }
   if ($('#exit')) $('#exit').onclick = exit
+}
+let rollingUntil = 0
+function updateReels(acting, freePractice) {
+  const cards = document.querySelectorAll('[data-move]')
+  const now = performance.now()
+  if (
+    cards[0].dataset.move !== frame.choices[0] ||
+    cards[1].dataset.move !== frame.choices[1]
+  ) {
+    rollingUntil = now + 900
+    world.spinReels(frame.choices, now / 1000)
+    cue('roll')
+    cards.forEach((card, i) => {
+      card.dataset.move = frame.choices[i]
+      card.ariaLabel = i + 1 + '번 ' + moves[frame.choices[i]]
+    })
+  }
+  const rolling = now < rollingUntil
+  cards.forEach((card) => {
+    const picked = !rolling && card.dataset.move === frame.chosen
+    card.disabled = rolling
+    card.classList.toggle('selected', picked)
+    card.setAttribute('aria-pressed', String(picked))
+  })
+  if (freePractice) $('#reroll').disabled = rolling
+  $('#charge').textContent = rolling
+    ? '돌리는 중…'
+    : '다음 동작 · ' + frame.clue + '초'
+  $('#perform').disabled =
+    rolling || (freePractice ? acting : frame.charge < 50)
 }
 function update() {
   if (!$('#arena') || !state) return
@@ -552,7 +587,7 @@ function update() {
       : '들켰어요! 탐정 시점으로 관전 중'
     if (freePractice) {
       info = acting
-        ? moves[self[3]] + '! 다음 동작을 골라 봐!'
+        ? '다음 동작을 골라 봐!'
         : !frame.calm
           ? '진정 성공! 다음 동작까지 10초 늘어났어.'
           : frame.charge >= 50
@@ -568,13 +603,9 @@ function update() {
           : '시야 차단 · 벽 뒤에 숨었어요!'
     $('#hint').classList.toggle('safe', alive && frame.sheltered)
     $('#control').hidden = !alive
-    $('#charge').textContent =
-      moves[frame.chosen] + ' · ' + frame.clue + '초 후'
+    if (alive) updateReels(acting, freePractice)
     $('#meter div').style.width = frame.charge + '%'
-    for (const b of document.querySelectorAll('[data-move]'))
-      b.classList.toggle('selected', b.dataset.move === frame.chosen)
     $('#calm').disabled = !frame.calm
-    $('#perform').disabled = freePractice ? acting : frame.charge < 50
     $('#stick').hidden = !alive
   }
   $('#info').textContent = performance.now() < until ? toast : info

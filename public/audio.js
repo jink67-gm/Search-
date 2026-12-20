@@ -11,6 +11,7 @@ const score = [
 ]
 const cues = {
   tap: [76, 81],
+  roll: [65, 69, 72, 74, 0, 76, 0, 0, 81],
   start: [60, 67, 72, 76],
   found: [72, 76, 79, 84],
   carrot: [79, 86, 91],
@@ -128,7 +129,7 @@ export function cue(name) {
         pitch,
         t + i * (quick ? 0.045 : 0.095),
         quick ? 0.13 : 0.35,
-        quick ? 0.07 : 0.12,
+        name === 'roll' ? 0.045 : quick ? 0.07 : 0.12,
         'triangle',
       )
   })

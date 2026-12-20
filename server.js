@@ -163,6 +163,22 @@ function carrot(a) {
   const goal = constrain({ x, y }, 25)
   return [goal.x, goal.y]
 }
+function deal(a) {
+  // Draw without replacement so every gesture gets a turn.
+  a.deck ??= []
+  const next = []
+  while (next.length < 2) {
+    if (!a.deck.length) a.deck = [...motions]
+    const available = a.deck.filter(
+      (m) => !a.choices?.includes(m) && !next.includes(m),
+    )
+    const move = pick(available)
+    a.deck.splice(a.deck.indexOf(move), 1)
+    next.push(move)
+  }
+  a.choices = next
+  a.chosen = a.choices[0]
+}
 function start(r) {
   if (r.phase !== 'lobby') return
   if (!r.solo && r.players.length < 2)
@@ -232,10 +248,8 @@ function start(r) {
   })
   for (const p of hidden) {
     const a = r.actors[spots.splice(randomInt(spots.length), 1)[0]]
-    const first = pick(motions)
+    deal(a)
     Object.assign(a, {
-      choices: [first, pick(motions.filter((x) => x !== first))],
-      chosen: first,
       special: true,
       name: p.name,
       auto: bots,
@@ -298,6 +312,7 @@ function tick(r, now) {
     if (a.special && now >= a.clue) {
       if (r.freePractice) a.calm = 1
       a.action = a.auto ? pick(motions) : a.chosen
+      if (!a.auto) deal(a)
       a.until = now + 2250
       a.period = randomInt(11500, 16500)
       a.clue = now + a.period
@@ -337,6 +352,7 @@ function tick(r, now) {
         !a.caught &&
         !visible(r.hunter, a)
       ),
+      choices: a?.choices,
       chosen: a?.chosen,
       charge: a
         ? Math.max(
@@ -516,6 +532,10 @@ function handle(ws, m, ip) {
   if (m.cmd === 'halt') {
     a.tx = a.x
     a.ty = a.y
+  }
+  if (m.cmd === 'reroll' && r.freePractice && now >= (a.nextRoll ?? 0)) {
+    a.nextRoll = now + 900
+    deal(a)
   }
   if (m.cmd === 'choose' && a.choices?.includes(m.move)) a.chosen = m.move
   if (

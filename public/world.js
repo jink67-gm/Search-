@@ -1,7 +1,7 @@
 import { elevation, walls, halls, clearance, visible } from './museum.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from './rounded.js'
-import { zones, aimCamera, scan } from './rules.js'
+import { zones, aimCamera, scan, moves } from './rules.js'
 const X = (n) => (n - 400) / 20,
   Z = (n) => (n - 274) / 20
 const dark = 0x203050,
@@ -232,6 +232,7 @@ function pose(model, t, move, hero = false, elapsed = 0) {
     0,
     0.115,
   )
+  if (!hero && move && move !== 'walk') t = elapsed
   const body = model.children[1],
     phase = t * 10,
     step = move === 'walk' ? Math.sin(phase) : 0
@@ -243,6 +244,64 @@ function pose(model, t, move, hero = false, elapsed = 0) {
     move === 'spin' ? T.MathUtils.smoothstep(progress, 0, 1) * Math.PI * 2 : 0
   body.rotation.z =
     move === 'plane' ? 0.24 * Math.sin(t * 4) * ease : hero ? -0.095 : 0
+  // Use the same local action clock for the cards and the in-world robot.
+  const beat = progress * Math.PI * 2
+  const sway = Math.sin(beat * 2)
+  const bounce = Math.sin(beat * 1.5) ** 2
+  const flutter = Math.sin(beat * 5)
+  const lift = Math.sin(beat / 2) ** 4
+  body.scale.setScalar(1)
+  body.rotation.x = 0
+  body.position.x = 0
+  switch (move) {
+    case 'penguin':
+      body.rotation.z = 0.24 * sway * ease
+      body.position.x = -0.23 * sway * ease
+      body.position.y += 0.085 * Math.abs(sway)
+      break
+    case 'flap':
+      body.position.y += bounce * 0.38
+      body.rotation.x = 0.14 * ease
+      break
+    case 'rocket':
+      body.position.y += lift * 0.92
+      body.rotation.y =
+        Math.PI * 2 * T.MathUtils.smoothstep(progress, 0.27, 0.73)
+      break
+    case 'march':
+      body.position.y += 0.105 * Math.abs(Math.sin(beat * 3))
+      break
+    case 'balance':
+      body.rotation.z = ease * (0.17 + 0.1 * flutter)
+      body.position.x = -0.22 * ease
+      break
+    case 'star':
+      body.position.y += 0.66 * bounce
+      break
+    case 'sneak':
+      body.rotation.x = 0.23 * ease
+      body.rotation.y = 0.58 * sway * ease
+      body.position.y += 0.08 * Math.abs(sway)
+      break
+    case 'jelly': {
+      const squash = 0.21 * Math.sin(beat * 4) * ease
+      body.scale.set(1 - squash * 0.55, 1 + squash, 1 - squash * 0.55)
+      break
+    }
+    case 'cheer':
+      body.rotation.z = 0.18 * Math.sin(beat * 3) * ease
+      body.position.y += 0.09 * bounce
+      break
+    case 'ski':
+      body.position.x = 0.42 * sway * ease
+      body.rotation.z = 0.25 * sway * ease
+      body.rotation.y = -0.55 * Math.cos(beat * 2) * ease
+      body.position.y += 0.07 * Math.abs(sway)
+      break
+    case 'sleep':
+      body.rotation.x = (0.08 + 0.42 * Math.sin(beat) ** 4) * ease
+      break
+  }
   for (let i = 0; i < 2; i++) {
     const s = i ? 1 : -1,
       [ear, arm, leg] = body.children.slice(i * 3, i * 3 + 3)
@@ -271,6 +330,115 @@ function pose(model, t, move, hero = false, elapsed = 0) {
       arm.rotation.z = hero ? -0.37 : -0.62
     }
     leg.rotation.x = -s * step * 0.67 + (hero ? s * 0.22 : 0)
+    leg.rotation.z = 0
+    ear.rotation.x = 0
+    let spread
+    switch (move) {
+      case 'penguin':
+        spread = 0.65 + s * 0.28 * sway
+        leg.rotation.x = -0.68 * Math.max(0, s * sway) * ease
+        break
+      case 'flap':
+        spread = 1.5 + 0.85 * flutter
+        leg.rotation.x = 0.55 * bounce
+        break
+      case 'rocket':
+        spread = 2.75
+        ear.rotation.x = -0.7 * lift
+        break
+      case 'march':
+        arm.rotation.x = s * Math.sin(beat * 3) * ease
+        leg.rotation.x = -arm.rotation.x
+        break
+      case 'balance':
+        spread = 1.5 + s * 0.38 * flutter
+        if (i) leg.rotation.x = -1.32 * ease
+        break
+      case 'windmill':
+        spread = 0.32
+        arm.rotation.x = s * 2 * beat
+        break
+      case 'star':
+        spread = 0.25 + bounce * 2.08
+        leg.rotation.z = s * 0.83 * bounce
+        break
+      case 'sneak':
+        arm.rotation.x = (-1.14 + s * 0.44 * sway) * ease
+        leg.rotation.x = -s * 0.72 * sway * ease
+        break
+      case 'jelly':
+        spread = 1.15 + 0.75 * Math.cos(beat * 4)
+        ear.rotation.z -= s * 0.52 * bounce
+        break
+      case 'cheer':
+        spread = 1.53 + s * 1.15 * Math.sin(beat * 3)
+        break
+      case 'ski':
+        arm.rotation.x = (0.46 + s * 0.91 * sway) * ease
+        leg.rotation.z = -0.29 * sway * ease
+        break
+      case 'sleep':
+        ear.rotation.x = 1.08 * ease * Math.sin(beat) ** 4
+        arm.rotation.x = -0.42 * ease
+        break
+    }
+    if (spread !== undefined)
+      arm.rotation.z = s * T.MathUtils.lerp(0.23, spread, ease)
+  }
+}
+// One small transparent surface for both reels. Reuse it across rounds.
+function createReels(template) {
+  const view = new T.WebGLRenderer({ alpha: true, antialias: true })
+  view.setSize(480, 200, false)
+  view.domElement.setAttribute('aria-hidden', 'true')
+  const stage = new T.Scene()
+  const camera = new T.OrthographicCamera(-2.46, 2.46, 2.05, -2.05, 0.1, 30)
+  camera.position.set(0, 2.25, 10)
+  camera.lookAt(0, 1.65, 0)
+  const light = new T.DirectionalLight(0xfff5dd, 2.2)
+  light.position.set(-4, 6, 5)
+  stage.add(light, new T.HemisphereLight(0xffffff, 0xffe0c8, 2))
+  const actors = [template.clone(), template.clone()]
+  stage.add(...actors)
+  view.setScissorTest(true)
+  const pool = Object.keys(moves)
+  let start,
+    last = 0,
+    choices
+  return {
+    attach(node) {
+      node.append(view.domElement)
+      choices = null
+    },
+    spin(pair, t) {
+      choices = pair
+      start = t
+    },
+    draw(t) {
+      if (!choices || t < start || t - last < 1 / 30) return
+      last = t
+      for (let i = 0; i < 2; i++) {
+        const duration = i ? 0.83 : 0.65
+        const elapsed = t - start
+        const travel = 5 * (1 - Math.max(0, 1 - elapsed / duration) ** 2)
+        const index = Math.floor(travel)
+        for (const [j, actor] of actors.entries()) {
+          actor.visible = index + j <= 5
+          if (!actor.visible) continue
+          const final = index + j === 5
+          const action = final
+            ? choices[i]
+            : pool[(index + j + i * 7 + Math.floor(start)) % pool.length]
+          const time = final ? Math.max(0, elapsed - duration) % 2.25 : 0.73
+          actor.position.y = (travel - index - j) * 4.1
+          actor.rotation.y = i ? -0.32 : 0.32
+          pose(actor, time, action, false, time)
+        }
+        view.setViewport(i * 240, 0, 240, 200)
+        view.setScissor(i * 240, 0, 240, 200)
+        view.render(stage, camera)
+      }
+    },
   }
 }
 function town(scene) {
@@ -783,6 +951,7 @@ export function createWorld(canvas, send, sensitivity) {
     stick = [0, 0],
     touchId,
     wasMoving = false
+  let reels
   let zoom = false
   function toggleZoom() {
     zoom = !zoom
@@ -796,6 +965,10 @@ export function createWorld(canvas, send, sensitivity) {
   }
   function setRound(state) {
     zoom = false
+    if (state?.role === 'hide') {
+      reels ??= createReels(bot)
+      reels.attach(document.querySelector('#reels'))
+    }
     const fireButton = document.querySelector('#fire')
     if (fireButton) {
       // Some touch browsers also synthesize a mouse click after pointerup.
@@ -1006,9 +1179,9 @@ export function createWorld(canvas, send, sensitivity) {
       keys.add(e.code)
       if (active.choices && !e.repeat) {
         if (e.code === 'KeyQ') send('calm')
-        if (e.code === 'KeyE') send('perform')
-        const move = active.choices[Number(e.key) - 1]
-        if (move) send('choose', { move })
+        if (e.code === 'KeyE') document.querySelector('#perform')?.click()
+        if (e.key === '1' || e.key === '2')
+          document.querySelectorAll('[data-move]')[Number(e.key) - 1]?.click()
       }
     }
   })
@@ -1268,7 +1441,13 @@ export function createWorld(canvas, send, sensitivity) {
     if (active) game(ms / 1000, dt)
     else menu(ms / 1000)
     renderer.render(scene, camera)
+    if (
+      active?.role === 'hide' &&
+      data?.choices &&
+      models.get(active.me)?.visible
+    )
+      reels.draw(ms / 1000)
   }
   requestAnimationFrame(loop)
-  return { setRound, frame }
+  return { setRound, frame, spinReels: (pair, time) => reels.spin(pair, time) }
 }

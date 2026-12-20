@@ -20,6 +20,18 @@ export const moves = {
   ears: '쫑긋 귀',
   plane: '비행기',
   spin: '한 바퀴',
+  penguin: '뒤뚱뒤뚱 펭귄',
+  flap: '파닥파닥 아기 새',
+  rocket: '로켓 발사',
+  march: '장난감 병정',
+  balance: '외발 균형 잡기',
+  windmill: '빙글빙글 풍차 팔',
+  star: '별 점프',
+  sneak: '살금살금 까치발',
+  jelly: '말랑말랑 젤리',
+  cheer: '번갈아 응원',
+  ski: '쌩쌩 스키',
+  sleep: '꾸벅꾸벅 졸기',
 }
 export function constrain(a, pad = 18) {
   if (a.indoor) return inside(a, pad)
