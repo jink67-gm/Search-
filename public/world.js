@@ -145,6 +145,39 @@ const blob = new T.Mesh(
 )
 blob.rotation.x = -Math.PI / 2
 blob.position.y = 0.023
+function robotHand(arm, side) {
+  // Wrist bearing and a hard shell on each face of the palm.
+  const metal = 0x526886
+  arm.cyl(dark, 0, -0.625, 0, 0.106, 0.14)
+  arm.box(dark, 0, -0.754, 0, 0.35, 0.222, 0.195, 0.052)
+  arm.box(cream, 0, -0.751, -0.085, 0.315, 0.186, 0.08, 0.035)
+  arm.box(metal, 0, -0.751, 0.09, 0.294, 0.16, 0.045, 0.022)
+  arm.box(0x63ffec, 0, -0.75, 0.116, 0.16, 0.05, 0.012)
+  arm.ball(dark, -side * 0.17, -0.728, 0.04, 0.064)
+  arm.box(cream, -side * 0.213, -0.79, 0.082, 0.096, 0.163, 0.104, 0.032).z =
+    -side * 0.52
+
+  // The three digits share a hinge and one mesh, including on low-detail NPCs.
+  const fingers = part(arm.g, 0, -0.865, 0)
+  fingers.g.name = 'fingers'
+  fingers.cyl(metal, 0, 0, 0, 0.044, 0.322, 1, 10).z = Math.PI / 2
+  for (const k of [-1, 0, 1]) {
+    const tip = k === 0 ? 0.083 : 0.061
+    fingers.box(cream, k * 0.123, -0.064, 0, 0.093, 0.106, 0.116, 0.023)
+    fingers.box(dark, k * 0.127, -0.13, 0.005, 0.075, 0.044, 0.087)
+    fingers.box(
+      cream,
+      k * 0.13,
+      -0.147 - tip / 2,
+      0.018,
+      0.09,
+      tip,
+      0.106,
+      0.024,
+    ).x = -0.22
+  }
+  fingers.bake()
+}
 function robot(detective) {
   const root = new T.Group(),
     suit = detective ? red : gold,
@@ -210,17 +243,11 @@ function robot(detective) {
       0,
     )
     if (!detective) {
-      // Keep the palm flat against the body and the thumb pointing forward.
-      const glove = 0x245095
       arm.ball(suit, 0, -0.105, 0, 0.19, 0.264, 0.19, 14)
       arm.cyl(dark, 0, -0.36, 0, 0.125, 0.23)
       arm.cyl(suit, 0, -0.495, 0, 0.143, 0.2, 1.14)
-      arm.cyl(cream, 0, -0.588, 0, 0.158, 0.079)
-      arm.cyl(0x193863, 0, -0.647, 0, 0.151, 0.062)
-      arm.ball(glove, -s * 0.012, -0.806, 0.012, 0.155, 0.218, 0.197, 18).z =
-        -s * 0.1
-      arm.ball(glove, -s * 0.092, -0.783, 0.156, 0.077, 0.13, 0.08, 14).x =
-        -0.44
+      arm.cyl(trim, 0, -0.568, 0, 0.149, 0.053)
+      robotHand(arm, s)
     } else {
       arm.ball(suit, 0, -0.203, 0, 0.175, 0.328, 0.19, 14)
       arm.cyl(trim, 0, -0.387, 0, 0.18, 0.097)
@@ -228,6 +255,7 @@ function robot(detective) {
       arm.ball(dark, -s * 0.12, -0.5, 0.114, 0.092)
     }
     if (detective && s === -1) {
+      arm.g.userData.hasScanner = true
       arm.cyl(0x5f423c, 0, -0.63, 0, 0.065, 0.76)
       arm.cyl(gold, 0, -0.914, 0, 0.083, 0.158)
       arm.box(cream, 0, -0.887, 0, 0.145, 0.054, 0.148)
@@ -375,7 +403,13 @@ function pose(model, t, move, hero = false, elapsed = 0) {
     if (!hero && move && move !== 'walk')
       arm.rotation.z = T.MathUtils.lerp(s * 0.23, arm.rotation.z, ease)
     arm.rotation.x = s * step * 0.66
-    if (!i && arm.children.length > 1) {
+    const fingers = arm.children[0]
+    if (fingers.name === 'fingers') {
+      const grip = move === 'march' || move === 'ski' || move === 'cheer'
+      const rest = 0.58 + 0.12 * s * step
+      fingers.rotation.x = -T.MathUtils.lerp(rest, grip ? 1.4 : 0.04, ease)
+    }
+    if (arm.userData.hasScanner) {
       arm.rotation.x = hero
         ? -2.06 + 0.04 * Math.sin(t * 2)
         : -1.45 + step * 0.17
