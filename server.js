@@ -57,6 +57,10 @@ function notice(p, text) {
 function group(r) {
   return [r.host, ...r.players]
 }
+// Student seats and moderation stay independent of the host's playing role.
+function participants(r) {
+  return r.teacherPlays ? group(r) : r.players
+}
 function sync(r) {
   for (const p of group(r)) {
     send(p, {
@@ -64,6 +68,7 @@ function sync(r) {
       code: r.code,
       token: p.token,
       host: p === r.host,
+      teacherPlays: r.teacherPlays,
       solo: r.solo,
       indoor: r.indoor,
       phase: r.phase,
@@ -77,7 +82,11 @@ function sync(r) {
       selected: p === r.host ? r.selected : undefined,
       names: r.players.map((q) => q.name),
       role:
-        p === r.detective ? 'find' : p === r.host && !r.solo ? 'watch' : 'hide',
+        p === r.detective
+          ? 'find'
+          : p === r.host && !r.solo && !r.teacherPlays
+            ? 'watch'
+            : 'hide',
       detective: r.detective?.name,
       me: p === r.detective ? -1 : p.actor?.id,
       choices: p.actor?.choices,
@@ -193,23 +202,24 @@ function deal(a) {
 }
 function start(r) {
   if (r.phase !== 'lobby') return
-  if (!r.solo && r.players.length < 2)
-    return notice(r.host, '친구가 2명 이상 필요해요.')
+  const playing = participants(r)
+  if (!r.solo && playing.length < 2)
+    return notice(r.host, '참가자가 2명 이상 필요해요.')
   if (r.players.some((q) => !q.ws))
     return notice(r.host, '연결 중인 학생을 기다리거나 내보내 주세요.')
-  const candidates = r.players.filter((q) => q.id !== r.last)
+  const candidates = playing.filter((q) => q.id !== r.last)
   const bots = r.solo && !r.freePractice
   r.detective = r.freePractice
     ? null
     : r.solo
       ? r.host
-      : (r.players.find((q) => q.id === r.selected) ?? pick(candidates))
+      : (playing.find((q) => q.id === r.selected) ?? pick(candidates))
   r.last = r.detective?.id
   const hidden = r.freePractice
     ? [r.host]
     : bots
       ? ['딸기', '포도', '망고'].map((name) => ({ name }))
-      : r.players.filter((p) => p !== r.detective)
+      : playing.filter((p) => p !== r.detective)
   Object.assign(r, {
     phase: 'play',
     beam: null,
@@ -411,10 +421,11 @@ function handle(ws, m, ip) {
       do {
         code = String(randomInt(100000, 1000000))
       } while (rooms.has(code))
-      user = { name: solo ? '나' : '선생님' }
+      user = { id: 'teacher', name: solo ? '나' : '선생님' }
       r = {
         code,
         host: user,
+        teacherPlays: false,
         players: [],
         limit: 30,
         duration: solo ? null : 240,
@@ -490,12 +501,14 @@ function handle(ws, m, ip) {
           Number.isInteger(value) &&
           value >= Math.max(2, r.players.length) &&
           value <= 30) ||
+        (key === 'teacherPlays' && typeof value === 'boolean') ||
         (key === 'indoor' && typeof value === 'boolean') ||
         (key === 'locked' && typeof value === 'boolean') ||
         (key === 'selected' &&
-          (value === null || r.players.some((q) => q.id === value)))
+          (value === null || participants(r).some((q) => q.id === value)))
       if (!valid) return notice(p, '설정값을 확인해 주세요.')
       r[key] = value
+      if (!r.teacherPlays && r.selected === r.host.id) r.selected = null
       return sync(r)
     }
     if (m.cmd === 'start') return start(r)

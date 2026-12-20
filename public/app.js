@@ -106,7 +106,7 @@ dialog.addEventListener('close', () => {
 $('#help').onclick = () => {
   cue('tap')
   show(`<h2>게임 방법</h2><div style="text-align:left">
- <p>① 선생님이 만든 방의 번호 6자리와 별명을 입력해요. 2~30명이 모이면 선생님이 시작해요.</p>
+ <p>① 선생님이 만든 방의 번호 6자리와 별명을 입력해요. 선생님도 같이 할 수 있어요. 참가자가 2명 이상이면 시작해요.</p>
  <p>② 드래그로 둘러보고 바닥을 누르거나 WASD, 방향키로 움직여요. 태블릿에서는 왼쪽 스틱으로 움직여요.</p>
  <p>③ <b>빨간 탐정</b>은 제한 시간 안에 특별한 동작을 하는 노란 로봇을 찾아요. 드래그로 중앙 조준선을 맞추고 클릭이나 스페이스바로 스캔해요. 키보드로는 J·L로 좌우, I·K로 위아래를 조준하고 F로 확대해요. 터치 화면에서는 스캔 버튼을 누른 채 조준하고 손을 떼면 스캔해요. 틀리면 5초 쉬어요.</p>
  <p>④ <b>숨는 친구</b>는 매장 진열대 뒤에서 동작을 하면 탐정에게 보이지 않아요. 룰렛이 멈추면 로봇 두 대를 보고 하나를 골라요. 동작을 할 때마다 룰렛이 다시 돌아요. 게이지가 절반이면 미리 할 수 있고, 꽉 차면 자동으로 나와요. 진정하기는 한 번만 10초, 당근은 3초씩 늦춰요.</p>
@@ -350,9 +350,18 @@ function teacherLobby() {
     selected,
     indoor,
     duration,
+    teacherPlays,
     roster: people,
   } = state
-  const ready = people.length >= 2 && people.every((q) => q.online)
+  const count = people.length + Number(teacherPlays)
+  const ready = count >= 2 && people.every((q) => q.online)
+  for (const button of document.querySelectorAll('#teacherMode button')) {
+    const play = button.id === 'participate'
+    button.setAttribute('aria-pressed', String(teacherPlays === play))
+    button.onclick = () => {
+      if (teacherPlays !== play) change('teacherPlays', play)
+    }
+  }
   $('#joinedCount').textContent = '참가 학생 ' + names.length + ' / ' + limit
   $('#lock').textContent = locked ? '입장 잠김 · 열기' : '입장 허용 중 · 잠그기'
   $('#lock').onclick = () => change('locked', !locked)
@@ -360,8 +369,12 @@ function teacherLobby() {
   $('#status').textContent = people.some((q) => !q.online)
     ? '연결 중인 학생을 기다리거나 내보내세요.'
     : ready
-      ? '게임을 시작할 수 있어요.'
-      : '학생 2명부터 시작할 수 있어요.'
+      ? teacherPlays
+        ? '선생님 포함 ' + count + '명이 참가해요.'
+        : '선생님은 관전하고 학생 ' + count + '명이 참가해요.'
+      : teacherPlays
+        ? '학생 1명부터 함께 시작할 수 있어요.'
+        : '학생 2명부터 시작할 수 있어요.'
   if ($('#joined')) $('#joined').textContent = names.length + '명 입장'
   function options(id, pairs, value) {
     const sel = $('#' + id)
@@ -403,7 +416,11 @@ function teacherLobby() {
   )
   options(
     'selected',
-    [['', '무작위 · 연속 제외'], ...people.map((q) => [q.id, q.name])],
+    [
+      ['', '무작위 · 연속 제외'],
+      ...(teacherPlays ? [['teacher', '선생님 (나)']] : []),
+      ...people.map((q) => [q.id, q.name]),
+    ],
     selected ?? '',
   )
   roster()
@@ -414,9 +431,11 @@ function teacherPanel(out) {
  <div class="invite"><div>방 번호<div id="code">${state.code}</div></div>
  <button id="copy">초대 링크 복사</button><button id="showQR" class="gold">QR 크게 보기</button></div>
  <div class="deskGrid"><section><h3>게임 설정</h3>
+ <div id="teacherMode" role="group" aria-label="선생님 참여 방식">
+ <button id="watch">관전하기</button><button id="participate">직접 참가</button></div>
  <label>맵<select id="indoor"></select></label>
  <label>제한 시간<select id="duration"></select></label>
- <label>정원<select id="limit"></select></label>
+ <label>학생 정원<select id="limit"></select></label>
  <label>술래<select id="selected"></select></label>
  </section><section><div class="deskHead"><h3 id="joinedCount"></h3><button id="lock"></button></div><div id="students"></div></section></div>
  <div class="deskHead"><span id="status" role="status"></span><button id="start" class="gold">게임 시작</button></div></section>`
@@ -438,6 +457,7 @@ function render() {
     if (host) teacherPanel(out)
     else
       room.innerHTML = `<section class="panel stack"><div>${state.indoor ? '별빛 쇼핑몰' : '구름마을 광장'} · ${durationLabel(state.duration)}</div><div id="code">${code}</div>
+ <div>${state.teacherPlays ? '선생님도 함께해요!' : '선생님은 관전해요.'}</div>
  <div>참가한 친구 · ${names.length} / ${state.limit}</div><div class="list">${names.map((n) => '<span>' + n + '</span>').join('')}</div>
  <p>선생님이 시작할 때까지 기다려 주세요.</p>${out}</section>`
   } else if (phase === 'end') {

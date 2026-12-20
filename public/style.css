@@ -650,6 +650,18 @@ dialog {
   font-size: 19px;
   line-height: 40px;
 }
+#teacherMode {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+#teacherMode button[aria-pressed="true"] {
+  background: #ffda43;
+}
+#teacherMode button[aria-pressed="true"]::before {
+  content: '✓ ';
+}
 #dashboard label {
   margin: 10px 0;
 }
