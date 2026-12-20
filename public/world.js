@@ -1251,6 +1251,8 @@ export function createWorld(canvas, send, sensitivity) {
     }
     if (Math.abs(dx) + Math.abs(dy) > 6) drag.moved = true
     yaw = drag.yaw - dx * gain * (zoom ? 0.002 : 0.005)
+    // Match the detective's touch direction without changing mouse orbit.
+    const orbitY = e.pointerType === 'touch' && active.role === 'hide' ? dy : -dy
     pitch =
       active.role === 'find'
         ? T.MathUtils.clamp(
@@ -1258,7 +1260,7 @@ export function createWorld(canvas, send, sensitivity) {
             active.indoor ? -0.38 : 0.025,
             0.68,
           )
-        : T.MathUtils.clamp(drag.pitch - dy * gain * 0.005, 0.1, 0.78)
+        : T.MathUtils.clamp(drag.pitch + orbitY * gain * 0.005, 0.1, 0.78)
   }
   canvas.onpointerup = (e) => {
     if (drag?.id === e.pointerId) {
