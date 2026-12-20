@@ -154,7 +154,7 @@ const blob = new T.Mesh(
 )
 blob.rotation.x = -Math.PI / 2
 blob.position.y = 0.023
-function robotHand(arm, side) {
+function robotHand(arm, side, articulated) {
   // Wrist bearing and a hard shell on each face of the palm.
   const metal = 0x526886
   arm.cyl(dark, 0, -0.625, 0, 0.106, 0.14)
@@ -164,18 +164,29 @@ function robotHand(arm, side) {
   arm.box(0x63ffec, 0, -0.75, 0.116, 0.16, 0.05, 0.012)
   // Raising each arm rotates its outer edge upward, so the thumb belongs there.
   arm.ball(dark, side * 0.17, -0.728, 0.04, 0.064)
-  arm.box(cream, side * 0.213, -0.79, 0.082, 0.096, 0.163, 0.104, 0.032).z =
-    side * 0.52
-
-  // The three digits share a hinge and one mesh, including on low-detail NPCs.
   const fingers = part(arm.g, 0, -0.865, 0)
   fingers.g.name = 'fingers'
+  // Only the signing hand needs separate hinges. Keep the same shells in every pose.
+  const index = articulated ? part(arm.g, 0, -0.865, 0) : fingers
+  const thumb = articulated ? part(arm.g, side * 0.17, -0.728, 0.04) : arm
+  if (articulated) {
+    index.g.name = 'index'
+    thumb.g.name = 'thumb'
+  }
+  thumb.box(
+    cream, side * (articulated ? 0.043 : 0.213),
+    articulated ? -0.062 : -0.79, articulated ? 0.042 : 0.082,
+    0.096, 0.163, 0.104, 0.032,
+  ).z = side * 0.52
+  if (articulated) thumb.bake()
+
   fingers.cyl(metal, 0, 0, 0, 0.044, 0.322, 1, 10).z = Math.PI / 2
   for (const k of [-1, 0, 1]) {
+    const digit = k === side ? index : fingers
     const tip = k === 0 ? 0.083 : 0.061
-    fingers.box(cream, k * 0.123, -0.064, 0, 0.093, 0.106, 0.116, 0.023)
-    fingers.box(dark, k * 0.127, -0.13, 0.005, 0.075, 0.044, 0.087)
-    fingers.box(
+    digit.box(cream, k * 0.123, -0.064, 0, 0.093, 0.106, 0.116, 0.023)
+    digit.box(dark, k * 0.127, -0.13, 0.005, 0.075, 0.044, 0.087)
+    digit.box(
       cream,
       k * 0.13,
       -0.147 - tip / 2,
@@ -186,6 +197,7 @@ function robotHand(arm, side) {
       0.024,
     ).x = -0.22
   }
+  if (articulated) index.bake()
   fingers.bake()
 }
 function robot(detective) {
@@ -256,19 +268,8 @@ function robot(detective) {
     forearm.cyl(trim, 0, -0.568, 0, 0.149, 0.053)
     // Apply wrist twist along the arm before the shoulder swings.
     arm.g.rotation.order = 'XZY'
-    robotHand(forearm, s)
-    if (bends) {
-      forearm.bake()
-      // Alternate forearm with the index finger and thumb extended.
-      const sign = part(elbow.g)
-      sign.cyl(suit, 0, -0.16, 0, 0.14, 0.29)
-      sign.cyl(trim, 0, -0.27, 0, 0.15, 0.06)
-      sign.box(dark, 0, -0.41, 0, 0.34, 0.26, 0.22, 0.05)
-      sign.box(cream, -0.09, -0.67, 0, 0.14, 0.47, 0.16, 0.04)
-      sign.box(cream, 0.16, -0.49, 0, 0.55, 0.14, 0.16, 0.04)
-      sign.bake()
-      sign.g.visible = false
-    }
+    robotHand(forearm, s, bends)
+    if (bends) forearm.bake()
     if (detective && s === -1) {
       arm.g.userData.hasScanner = true
       // The handle crosses the palm, parallel to the finger hinge.
@@ -315,7 +316,7 @@ function robot(detective) {
   return root
 }
 const danceRotation = new T.Quaternion().setFromEuler(
-  new T.Euler(-2.86, 0, 0.08, 'XZY'),
+  new T.Euler(0.20, 0, Math.PI - 0.06, 'XZY'),
 )
 const elbowRotation = new T.Quaternion()
 function pose(model, t, move, hero = false, elapsed = 0, big = false) {
@@ -599,8 +600,11 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
     }
     if (elbow) {
       const liftArm = move === 'takeL' ? ease : 0
-      elbow.children[0].visible = liftArm < 0.5
-      elbow.children[2].visible = liftArm >= 0.5
+      const [, index, thumb] = elbow.children[0].children
+      index.rotation.x = fingers.rotation.x * (1 - liftArm)
+      fingers.rotation.x = T.MathUtils.lerp(fingers.rotation.x, -1.9, liftArm)
+      thumb.rotation.z = -1.03 * liftArm
+      thumb.rotation.y = -0.48 * liftArm
       // Extend the telescoping arm and fold the forearm toward the brow.
       arm.children[1].scale.y = 1 + 0.58 * liftArm
       elbow.position.y = -0.36 * arm.children[1].scale.y
