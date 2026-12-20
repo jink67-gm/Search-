@@ -316,8 +316,7 @@ function pose(model, t, move, hero = false, elapsed = 0) {
     (move === 'hop' ? 0.68 * Math.sin(3 * Math.PI * progress) ** 2 : 0)
   body.rotation.y =
     move === 'spin' ? T.MathUtils.smoothstep(progress, 0, 1) * Math.PI * 2 : 0
-  body.rotation.z =
-    move === 'plane' ? 0.24 * Math.sin(t * 4) * ease : hero ? -0.095 : 0
+  body.rotation.z = move === 'plane' ? 0.24 * Math.sin(t * 4) * ease : 0
   // Use the same local action clock for the cards and the in-world robot.
   const beat = progress * Math.PI * 2
   const sway = Math.sin(beat * 2)
@@ -419,7 +418,7 @@ function pose(model, t, move, hero = false, elapsed = 0) {
         : -1.45 + step * 0.17
       arm.rotation.z = hero ? -0.37 : -0.62
     }
-    leg.rotation.x = -s * step * 0.67 + (hero ? s * 0.22 : 0)
+    leg.rotation.x = -s * step * 0.67
     leg.rotation.z = 0
     ear.rotation.x = 0
     let spread
@@ -1496,30 +1495,62 @@ export function createWorld(canvas, send, sensitivity) {
     }
     mini(pos)
   }
-  function menu(t) {
-    const narrow = camera.aspect < 0.93
-    const offset = narrow ? 0 : Math.min(2.5, camera.aspect * 0.71)
-    const dist = narrow ? 9.45 : 5.96
-    camera.position.set(4 - offset, narrow ? 2.32 : 1.52, 6 + dist)
-    camera.lookAt(4 - offset, narrow ? 1.24 : 1.48, 6)
-    for (const [id, x, z, angle] of [
-      [-1, 4, 6, -0.32],
-      [1, narrow ? 2.04 : 2.46, narrow ? 2.8 : 1.7, 0.6],
-      [2, 6.35, 3.2, -0.53],
-      [3, 10, -2, -1],
-    ]) {
-      const o = model(id)
-      o.visible = true
-      o.position.set(x, 0, z)
-      o.rotation.y = angle + 0.067 * Math.sin(t + id)
-      pose(
-        o,
-        t + id,
-        id === 2 ? 'wave' : id === 1 ? 'walk' : '',
-        id === -1,
-        t % motionSeconds,
-      )
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  // Pivot the upper body around the waist, keeping both soles planted.
+  function turnInPlace(model, angle) {
+    const body = model.children[1]
+    body.position.y = 0
+    body.rotation.y = angle
+    for (const i of [2, 5]) {
+      const leg = body.children[i]
+      leg.userData.hipX ??= leg.position.x
+      leg.position
+        .set(leg.userData.hipX, leg.position.y, 0)
+        .applyAxisAngle(T.Object3D.DEFAULT_UP, -angle)
+      leg.rotation.y = -angle
     }
+    return body
+  }
+  function menu(t) {
+    // Keep both faces clear of the controls, even on a portrait tablet.
+    const portrait = camera.aspect <= 0.93
+    const distance = portrait ? 10.25 : Math.max(6, 8.9 / camera.aspect)
+    const width =
+      2 *
+      distance *
+      Math.tan(T.MathUtils.degToRad(camera.fov / 2)) *
+      camera.aspect
+    const x = 4 - width * (portrait ? -0.095 : 0.143)
+    const z = 12 - distance
+    camera.position.set(x, portrait ? 2.35 : 1.65, 12)
+    camera.lookAt(x, portrait ? 1.41 : 1.48, z)
+
+    // The detective looks around while a friend quietly waves behind them.
+    if (reducedMotion.matches) t = 0
+    const look = Math.sin(t * 1.24)
+    const hero = model(-1)
+    hero.visible = true
+    hero.position.set(4, 0, z)
+    hero.rotation.y = -0.24
+    pose(hero, t, '', true)
+    const body = turnInPlace(hero, 0.15 * look)
+    body.children[1].rotation.x += 0.09 * look
+
+    const friend = model(1)
+    friend.visible = true
+    const spacing = portrait
+      ? Math.min(2.2, width * 0.35)
+      : Math.min(2.85, width * 0.259)
+    friend.position.set(4 + spacing, 0, z - (portrait ? 2.6 : 2.1))
+    friend.rotation.y = -0.35
+    pose(friend, t, '')
+    const cycle = t % 6
+    const wave = T.MathUtils.smoothstep(Math.min(cycle, 3 - cycle), 0, 0.65)
+    const buddy = turnInPlace(friend, 0.1 * Math.sin(t * 1.24 + 0.8))
+    const hand = buddy.children[4]
+    hand.rotation.z += wave * (2.13 + 0.21 * Math.sin(t * 8))
+    hand.rotation.y *= 1 - wave
+    hand.children[0].rotation.x += wave * 0.54
     root.visible = beam.visible = false
     for (const o of particles) o.visible = false
   }
@@ -1529,7 +1560,8 @@ export function createWorld(canvas, send, sensitivity) {
     if (
       !active &&
       (document.querySelector('#home').hidden ||
-        ms - prevTime < (software ? 600 : 45)) &&
+        reducedMotion.matches ||
+        ms - prevTime < (software ? 100 : 33)) &&
       canvas.clientWidth === lastWidth &&
       canvas.clientHeight === lastHeight
     )
