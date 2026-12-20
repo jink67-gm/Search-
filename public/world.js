@@ -191,7 +191,7 @@ function robot(detective) {
   cyl(trim, 0, 0.55, 0, 0.458, 0.12, 1.04)
   cyl(dark, 0, 1.17, 0, 0.49, 0.2)
   cyl(cream, 0, 1.22, 0, 0.53, 0.1)
-  box(trim, 0, 0.88, -0.388, 0.71, 0.82, 0.34, 0.16)
+  box(detective ? gold : trim, 0, 0.88, -0.388, 0.71, 0.82, 0.34, 0.16)
   box(suit, 0, 0.88, -0.48, 0.64, 0.69, 0.31, 0.12)
   box(dark, 0, 0.94, -0.646, 0.44, 0.29, 0.05, 0.024)
   for (let k = -1; k <= 1; k++)
@@ -199,7 +199,7 @@ function robot(detective) {
   box(cream, 0, 0.67, -0.635, 0.31, 0.04, 0.036)
   box(dark, 0, 0.86, 0.423, 0.4, 0.27, 0.07, 0.03)
   box(0x6dfadd, 0, 0.87, 0.467, 0.28, 0.09, 0.02)
-  const headStart = detective ? 0 : body.fitSection(0, 0.87, 0.35)
+  const headStart = body.fitSection(0, 0.87, 0.35)
   ball(suit, 0, 1.68, 0, 0.79, 0.68, 0.675, 24)
   ball(trim, 0, 1.63, 0.295, 0.737, 0.556, 0.466, 22)
   ball(cream, 0, 1.64, 0.36, 0.718, 0.526, 0.469, 28)
@@ -213,20 +213,15 @@ function robot(detective) {
   }
   ball(0x869db9, -0.34, 1.91, 0.643, 0.111, 0.035, 0.028).z = 0.45
   ball(0x869db9, -0.471, 1.835, 0.627, 0.032, 0.03, 0.026)
-  if (!detective) body.fitSection(headStart, 0.8, 0.564)
+  body.fitSection(headStart, 0.8, 0.564)
   if (detective) {
-    cyl(dark, 0, 2.127, 0.06, 0.62, 0.115)
-    ball(red, 0, 2.16, 0, 0.59, 0.27, 0.58, 20)
-    ball(dark, 0, 2.109, 0.616, 0.585, 0.06, 0.332, 20)
-    cyl(gold, 0, 2.29, 0.506, 0.133, 0.061, 1, 6).x = Math.PI / 2
+    cyl(dark, 0, 2.16, 0.06, 0.55, 0.12)
+    ball(red, 0, 2.23, 0, 0.55, 0.27, 0.54, 20)
+    ball(dark, 0, 2.14, 0.55, 0.54, 0.055, 0.32, 20)
+    cyl(gold, 0, 2.31, 0.493, 0.118, 0.061, 1, 6).x = Math.PI / 2
   }
   for (const s of [-1, 1]) {
-    const ear = part(
-      body.g,
-      s * (detective ? 0.322 : 0.27),
-      detective ? 2.16 : 2.26,
-      -0.08,
-    )
+    const ear = part(body.g, s * (detective ? 0.322 : 0.27), 2.26, -0.08)
     ear.ball(suit, 0, 0.29, 0, 0.155, 0.474, 0.137, 16)
     ear.ball(
       detective ? 0xff9986 : 0xffe899,
@@ -238,35 +233,24 @@ function robot(detective) {
       0.071,
     )
     ear.bake()
-    const arm = part(
-      body.g,
-      s * (detective ? 0.476 : 0.5),
-      detective ? 1.041 : 1.235,
-      0,
-    )
-    if (!detective) {
-      arm.ball(suit, 0, -0.105, 0, 0.19, 0.264, 0.19, 14)
-      arm.cyl(dark, 0, -0.36, 0, 0.125, 0.23)
-      arm.cyl(suit, 0, -0.495, 0, 0.143, 0.2, 1.14)
-      arm.cyl(trim, 0, -0.568, 0, 0.149, 0.053)
-      // Apply wrist twist along the arm before the shoulder swings.
-      arm.g.rotation.order = 'XZY'
-      robotHand(arm, s)
-    } else {
-      arm.ball(suit, 0, -0.203, 0, 0.175, 0.328, 0.19, 14)
-      arm.cyl(trim, 0, -0.387, 0, 0.18, 0.097)
-      arm.ball(dark, 0, -0.543, 0.032, 0.185, 0.213, 0.195, 14)
-      arm.ball(dark, -s * 0.12, -0.5, 0.114, 0.092)
-    }
+    const arm = part(body.g, s * 0.5, 1.235, 0)
+    arm.ball(suit, 0, -0.105, 0, 0.19, 0.264, 0.19, 14)
+    arm.cyl(dark, 0, -0.36, 0, 0.125, 0.23)
+    arm.cyl(suit, 0, -0.495, 0, 0.143, 0.2, 1.14)
+    arm.cyl(trim, 0, -0.568, 0, 0.149, 0.053)
+    // Apply wrist twist along the arm before the shoulder swings.
+    arm.g.rotation.order = 'XZY'
+    robotHand(arm, s)
     if (detective && s === -1) {
       arm.g.userData.hasScanner = true
-      arm.cyl(0x5f423c, 0, -0.63, 0, 0.065, 0.76)
-      arm.cyl(gold, 0, -0.914, 0, 0.083, 0.158)
-      arm.box(cream, 0, -0.887, 0, 0.145, 0.054, 0.148)
-      arm.cyl(gold, 0, -1.135, -0.171, 0.056, 0.51).x = 0.754
+      // The handle crosses the palm, parallel to the finger hinge.
+      arm.cyl(dark, -0.08, -0.87, 0.14, 0.074, 0.68).z = Math.PI / 2
+      for (const x of [-0.36, 0.22])
+        arm.cyl(gold, x, -0.87, 0.14, 0.088, 0.085).z = Math.PI / 2
       const ring = geom('ring', () => new T.TorusGeometry(0.342, 0.057, 9, 32))
       const lens = new T.Mesh(ring, new T.MeshStandardMaterial({ color: gold }))
-      lens.position.y = -1.317
+      lens.name = 'scanner'
+      lens.position.set(-0.727, -0.87, 0.14)
       lens.rotation.x = Math.PI / 2
       arm.g.add(lens)
       const glass = new T.Mesh(
@@ -283,17 +267,20 @@ function robot(detective) {
       arm.g.add(glass)
     }
     arm.bake()
-    const leg = part(body.g, s * 0.25, detective ? 0.516 : 0.8, 0)
-    if (!detective) {
-      leg.cyl(dark, 0, -0.285, 0, 0.143, 0.55)
-      leg.cyl(cream, 0, -0.419, 0, 0.175, 0.107)
-      leg.box(0x124ba9, 0, -0.61, 0.078, 0.42, 0.33, 0.61, 0.13)
-      leg.box(cream, 0, -0.74, 0.078, 0.438, 0.117, 0.63, 0.055)
-    } else {
-      leg.cyl(trim, 0, -0.148, 0, 0.178, 0.32)
-      leg.box(dark, 0, -0.355, 0.068, 0.416, 0.323, 0.55, 0.128)
-      leg.box(0x394462, 0, -0.45, 0.07, 0.426, 0.124, 0.552, 0.056)
-    }
+    const leg = part(body.g, s * 0.25, 0.8, 0)
+    leg.cyl(dark, 0, -0.285, 0, 0.143, 0.55)
+    leg.cyl(cream, 0, -0.419, 0, 0.175, 0.107)
+    leg.box(
+      detective ? dark : 0x124ba9,
+      0,
+      -0.61,
+      0.078,
+      0.42,
+      0.33,
+      0.61,
+      0.13,
+    )
+    leg.box(cream, 0, -0.74, 0.078, 0.438, 0.117, 0.63, 0.055)
     leg.bake()
   }
   body.bake()
@@ -414,9 +401,10 @@ function pose(model, t, move, hero = false, elapsed = 0) {
     }
     if (arm.userData.hasScanner) {
       arm.rotation.x = hero
-        ? -2.06 + 0.04 * Math.sin(t * 2)
-        : -1.45 + step * 0.17
-      arm.rotation.z = hero ? -0.37 : -0.62
+        ? -1.69 + 0.035 * Math.sin(t * 2)
+        : -1.49 + step * 0.055
+      arm.rotation.z = hero ? -0.45 : -0.54
+      fingers.rotation.x = -1.48
     }
     leg.rotation.x = -s * step * 0.67
     leg.rotation.z = 0
@@ -488,7 +476,9 @@ function pose(model, t, move, hero = false, elapsed = 0) {
       arm.rotation.z = s * T.MathUtils.lerp(0.23, spread, ease)
     if (fingers.name === 'fingers') {
       // Palms face the thighs when lowered, then open forward as arms rise.
-      const open = T.MathUtils.smoothstep(Math.abs(arm.rotation.z), 0.35, 1.45)
+      const open = arm.userData.hasScanner
+        ? 0
+        : T.MathUtils.smoothstep(Math.abs(arm.rotation.z), 0.35, 1.45)
       arm.rotation.y = -s * (Math.PI / 2) * (1 - open)
     }
   }
@@ -1483,8 +1473,9 @@ export function createWorld(canvas, send, sensitivity) {
         )
     }
     if (beam.visible) {
-      const a = model(-1).position.clone()
-      a.y += 1.5
+      const a = model(-1)
+        .getObjectByName('scanner')
+        .getWorldPosition(new T.Vector3())
       const b = new T.Vector3(X(burst.x), burst.height, Z(burst.y))
       beam.position.copy(a).lerp(b, 0.5)
       beam.scale.y = a.distanceTo(b)
