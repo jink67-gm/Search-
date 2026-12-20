@@ -153,9 +153,10 @@ function robotHand(arm, side) {
   arm.box(cream, 0, -0.751, -0.085, 0.315, 0.186, 0.08, 0.035)
   arm.box(metal, 0, -0.751, 0.09, 0.294, 0.16, 0.045, 0.022)
   arm.box(0x63ffec, 0, -0.75, 0.116, 0.16, 0.05, 0.012)
-  arm.ball(dark, -side * 0.17, -0.728, 0.04, 0.064)
-  arm.box(cream, -side * 0.213, -0.79, 0.082, 0.096, 0.163, 0.104, 0.032).z =
-    -side * 0.52
+  // Raising each arm rotates its outer edge upward, so the thumb belongs there.
+  arm.ball(dark, side * 0.17, -0.728, 0.04, 0.064)
+  arm.box(cream, side * 0.213, -0.79, 0.082, 0.096, 0.163, 0.104, 0.032).z =
+    side * 0.52
 
   // The three digits share a hinge and one mesh, including on low-detail NPCs.
   const fingers = part(arm.g, 0, -0.865, 0)
