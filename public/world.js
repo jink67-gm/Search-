@@ -1,3 +1,5 @@
+import { spaceport } from './spaceport.js'
+import { stationWalls, lanes, onLane } from './station.js'
 import { elevation, walls, halls, clearance, visible, halfWidth, halfDepth } from './museum.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from './rounded.js'
@@ -1156,7 +1158,7 @@ export function createWorld(canvas, send, sensitivity) {
   const plaza = new T.Group()
   scene.add(plaza)
   town(plaza)
-  let building
+  let building, station
   // The town and plaza cast static shadows. Characters use contact shadows.
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
@@ -1337,8 +1339,13 @@ export function createWorld(canvas, send, sensitivity) {
     active = state
     lastWidth = undefined
     const indoor = !!state?.indoor
-    if (indoor && !building) building = museum(scene)
-    if (building) building.visible = indoor
+    const orbital = !!state?.station
+    if (indoor && !orbital && !building) building = museum(scene)
+    if (orbital && !station) station = spaceport(scene, part)
+    if (station) station.visible = orbital
+    if (building) building.visible = indoor && !orbital
+    scene.background = orbital ? new T.Color(0x111639) : null
+    scene.fog.color.set(orbital ? 0x454478 : 0xbceaff)
     plaza.visible = !indoor
     scene.fog.density = indoor ? 0.012 : 0.024
     sun.castShadow = !indoor
@@ -1443,7 +1450,7 @@ export function createWorld(canvas, send, sensitivity) {
     )
     if (active.role === 'find') return fire()
     // Select the nearest valid patch of the lower floor, slope or upper floor.
-    const patches = active.indoor
+    const patches = active.indoor && !active.station
       ? [
           ground,
           new T.Plane(new T.Vector3(1, 3, 0), 20).normalize(),
@@ -1453,7 +1460,7 @@ export function createWorld(canvas, send, sensitivity) {
     const v = patches
       .map((plane) => ray.ray.intersectPlane(plane, new T.Vector3()))
       .filter(
-        (q) => q && (!active.indoor || Math.abs(q.y - elevation(q.x)) < 0.01),
+        (q) => q && (!active.indoor || active.station || Math.abs(q.y - elevation(q.x)) < 0.01),
       )
       .sort(
         (a, b) => a.distanceTo(camera.position) - b.distanceTo(camera.position),
@@ -1602,7 +1609,13 @@ export function createWorld(canvas, send, sensitivity) {
     const scale = active.indoor ? Math.min(96 / halfWidth, 54 / halfDepth) : 2.85
     if (active.indoor) {
       c.fillStyle = '#98cce0'
-      for (const b of walls)
+      if (active.station) {
+        c.fillStyle = '#54ffc9'
+        for (const l of lanes)
+          c.fillRect(100 + (l.x-l.w/2)*scale, 58 + (l.z-l.d/2)*scale, l.w*scale, l.d*scale)
+        c.fillStyle = '#98cce0'
+      }
+      for (const b of active.station ? stationWalls : walls)
         c.fillRect(
           100 + X(b.x - b.w) * scale,
           58 + Z(b.y - b.d) * scale,
@@ -1647,7 +1660,7 @@ export function createWorld(canvas, send, sensitivity) {
           k = 1 - Math.exp(-dt * 16)
         o.position.x += (x - o.position.x) * k
         o.position.z += (z - o.position.z) * k
-        o.position.y = active.indoor ? elevation(o.position.x) : 0
+        o.position.y = active.indoor && !active.station ? elevation(o.position.x) : 0
         o.rotation.y +=
           Math.atan2(
             Math.sin(angle - o.rotation.y),
@@ -1659,7 +1672,7 @@ export function createWorld(canvas, send, sensitivity) {
           o.badge.visible =
             !active.indoor ||
             visible(
-              { x: 400 + 20 * own.position.x, y: 274 + 20 * own.position.z },
+              { station: active.station, x: 400 + 20 * own.position.x, y: 274 + 20 * own.position.z },
               { x: 400 + 20 * x, y: 274 + 20 * z },
             )
           o.badge.position.y = Math.max(3.54, 3.45 + o.children[1].position.y)
@@ -1691,7 +1704,8 @@ export function createWorld(canvas, send, sensitivity) {
       dz = key('KeyS', 'ArrowDown') - key('KeyW', 'ArrowUp') + stick[1]
     if (t - lastInput > 0.077 && (dx || dz) && follow?.visible) {
       wasMoving = true
-      const d = active.role === 'find' ? 34 : 26
+      const boost = active.station && onLane(pos.x, pos.z)
+      const d = (active.role === 'find' ? 34 : 26) * (boost ? 1.5 : 1)
       send('move', {
         x: 400 + pos.x * 20 + (dx * c + dz * s) * d,
         y: 274 + pos.z * 20 + (dz * c - dx * s) * d,
@@ -1705,6 +1719,7 @@ export function createWorld(canvas, send, sensitivity) {
     if (active.role === 'find') {
       const h = {
         indoor: active.indoor,
+        station: active.station,
         x: 400 + pos.x * 20,
         y: 274 + pos.z * 20,
       }
@@ -1729,7 +1744,7 @@ export function createWorld(canvas, send, sensitivity) {
       if (active.indoor)
         distance =
           clearance(
-            { x: 400 + 20 * pos.x, y: 274 + 20 * pos.z },
+            { station: active.station, x: 400 + 20 * pos.x, y: 274 + 20 * pos.z },
             s,
             c,
             distance * 20,
@@ -1761,7 +1776,7 @@ export function createWorld(canvas, send, sensitivity) {
         pos.z - lookAhead * c,
       )
     }
-    if (active.indoor) {
+    if (active.indoor && !active.station) {
       const eye = camera.position
       for (const { x, y, z, group } of building.userData.headers) {
         const dz = eye.z - pos.z
@@ -1781,7 +1796,7 @@ export function createWorld(canvas, send, sensitivity) {
     if (root.visible) {
       root.position.set(
         X(data.carrot[0]),
-        (active.indoor ? elevation(X(data.carrot[0])) : 0) +
+        (active.indoor && !active.station ? elevation(X(data.carrot[0])) : 0) +
           1.2 +
           Math.sin(t * 3) * 0.18,
         Z(data.carrot[1]),
@@ -1810,6 +1825,7 @@ export function createWorld(canvas, send, sensitivity) {
         .applyQuaternion(camera.quaternion).add(impact)
       o.scale.setScalar(1 - spark)
     }
+    if (active.station) station.userData.sky.position.copy(camera.position)
     mini(pos)
   }
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')

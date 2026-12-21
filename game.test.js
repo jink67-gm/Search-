@@ -56,6 +56,8 @@ test('game assets load and private files stay outside the public site', async (t
         'world',
         'rules',
         'museum',
+        'station',
+        'spaceport',
         'audio',
         'qr',
         'three',
@@ -389,7 +391,7 @@ test('host controls, student permissions, PIN-free invitation and token revocati
 
 test('solo hiding has no hunter, deadline or scans and supports actions, calm and resume', async (t) => {
   const { open } = await setup(t)
-  for (const map of ['museum', 'tutorial']) {
+  for (const map of ['museum', 'station', 'tutorial']) {
     const s = await open()
     s.send('solo', { role: 'hide', map })
     const room = await s.next('room')
@@ -399,7 +401,7 @@ test('solo hiding has no hunter, deadline or scans and supports actions, calm an
     assert.equal(m.hunter, null)
     assert.equal(m.seconds, null)
     assert.equal(m.carrot.length, 2)
-    assert.equal(m.actors.length, map === 'museum' ? 28 : 24)
+    assert.equal(m.actors.length, map === 'tutorial' ? 24 : 28)
     s.send('scan', { yaw: 0, pitch: 0.1 })
     s.send('calm')
     const delayed = await s.next('frame', (f) => !f.calm)
@@ -657,4 +659,68 @@ test('team markers, sprint, bunny jump, full gauge and last 15 seconds use serve
   advance(250)
   shoot()
   await hunter.next('frame', (m) => m.beam?.until > rapid.beam.until)
+})
+import { lanes, speedFactor, stationArea } from './public/station.js'
+test('station lanes and rooms connect, with independent cover and speed rules', () => {
+  const deck = (x, z) => ({ ...at(x, z), station: true })
+  const queue = [[3, 14]]
+  const seen = new Set()
+  for (const [x, z] of queue) {
+    const key = [x, z].join(',')
+    if (seen.has(key)) continue
+    seen.add(key)
+    for (const [u, v] of [
+      [x - 1, z],
+      [x + 1, z],
+      [x, z - 1],
+      [x, z + 1],
+    ]) {
+      const p = deck(u, v)
+      const q = inside({ ...p })
+      if (q.x === p.x && q.y === p.y && !seen.has([u, v].join(',')))
+        queue.push([u, v])
+    }
+  }
+  assert.equal(lanes.length, 4)
+  for (const lane of lanes) {
+    const { x, z } = lane
+    assert.ok(seen.has([x, z].join(',')))
+    assert.equal(speedFactor(deck(x, z)), 1.5)
+    assert.equal(speedFactor(at(x, z)), 1)
+    assert.equal(speedFactor(deck(x, 0)), 1)
+    assert.equal(visible(deck(x - 15, z), deck(x + 15, z)), true)
+    assert.ok(seen.has([x, 2 * z].join(',')), stationArea(x, 2 * z))
+  }
+  assert.ok(seen.has('-26,0')) // The mall ramp wall must not exist on this deck.
+  assert.equal(visible(deck(0, 10), deck(0, -6)), false)
+  assert.equal(scan(deck(0, 10), [deck(0, -6)], 0, 0.13).blocked, true)
+  assert.equal(visible(deck(-26, 4), deck(-26, -4)), true)
+})
+
+test('teacher can run the station and then return to the mall', async (t) => {
+  const { open } = await setup(t)
+  const host = await open()
+  host.send('create', { pin: process.env.TEACHER_PIN })
+  const { code } = await host.next('room')
+  const student = await open()
+  student.send('join', { code, name: '별이' })
+  await student.next('room')
+  host.send('settings', { key: 'teacherPlays', value: true })
+  await host.next('room', (m) => m.teacherPlays)
+  host.send('settings', { key: 'map', value: 'station' })
+  await student.next('room', (m) => m.station && m.indoor)
+  host.send('start')
+  const play = await student.next('room', (m) => m.phase === 'play')
+  assert.equal(play.station, true)
+  const frame = await student.next('frame')
+  assert.equal(frame.hunter[2], 554)
+  host.send('stop')
+  await host.next('room', (m) => m.phase === 'end')
+  host.send('again')
+  await host.next('room', (m) => m.phase === 'lobby')
+  host.send('settings', { key: 'map', value: 'museum' })
+  await student.next('room', (m) => m.indoor && !m.station)
+  host.send('start')
+  const mall = await student.next('frame')
+  assert.equal(mall.hunter[2], 479)
 })

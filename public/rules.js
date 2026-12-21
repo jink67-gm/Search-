@@ -64,12 +64,12 @@ export function aimCamera(h, yaw) {
   const x = 90 * s + 24 * c,
     y = 90 * c - 24 * s
   const f = h.indoor ? clearance(h, x, y, 1, 6) : 1
-  return { x: h.x + x * f, y: h.y + y * f, dx: -s, dy: -c, f }
+  return { station: h.station, x: h.x + x * f, y: h.y + y * f, dx: -s, dy: -c, f }
 }
 export function scan(h, actors, yaw, pitch) {
   const cam = aimCamera(h, yaw)
   const slope = Math.tan(pitch)
-  const floor = (x) => (h.indoor ? 20 * elevation((x - 400) / 20) : 0)
+  const floor = (x) => (h.indoor && !h.station ? 20 * elevation((x - 400) / 20) : 0)
   const eye = 70 + floor(h.x)
   let distance = radius + 90 * cam.f,
     target = null,
@@ -94,7 +94,7 @@ export function scan(h, actors, yaw, pitch) {
   }
   // Clip the ray against each linear section of the floor.
   const cuts = [0, distance]
-  if (h.indoor && cam.dx)
+  if (h.indoor && !h.station && cam.dx)
     for (const edge of [-240, 0]) {
       const d = (edge - cam.x) / cam.dx
       if (d > 0 && d < distance) cuts.push(d)

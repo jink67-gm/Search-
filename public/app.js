@@ -1,3 +1,4 @@
+import { stationArea, onLane } from './station.js'
 import { settings, toggle, setPlaying, cue } from './audio.js'
 import qrcode from './qr.js'
 import { area } from './museum.js'
@@ -107,7 +108,7 @@ $('#help').onclick = () => {
   cue('tap')
   show(`<h2>게임 방법</h2><div style="text-align:left">
  <p>① 선생님이 만든 방의 번호 6자리와 별명을 입력해요. 선생님도 같이 할 수 있어요. 참가자가 2명 이상이면 시작해요.</p>
- <p>② 게임 화면을 한 번 클릭한 뒤 마우스로 둘러봐요. Esc를 누르면 커서가 돌아와요. WASD나 방향키로 움직여요. 태블릿에서는 드래그로 둘러보고 왼쪽 스틱으로 움직여요. 달리기 버튼이나 Shift를 꾹 누르고 움직여요. 걸을 때나 쉴 때 스태미나가 다시 차요.</p>
+ <p>② 게임 화면을 한 번 클릭한 뒤 마우스로 둘러봐요. Esc를 누르면 커서가 돌아와요. WASD나 방향키로 움직여요. 태블릿에서는 드래그로 둘러보고 왼쪽 스틱으로 움직여요. 달리기 버튼이나 Shift를 꾹 누르고 움직여요. 우주 정거장의 민트색 통로에서는 모두 1.5배 빨라져요. 걸을 때나 쉴 때 스태미나가 다시 차요.</p>
  <p>③ <b>빨간 탐정</b>은 제한 시간 안에 특별한 동작을 하는 노란 로봇을 찾아요. 중앙 조준선을 맞추고 클릭이나 스페이스바로 스캔해요. 키보드로는 J·L로 좌우, I·K로 위아래를 조준하고 F로 확대해요. 터치 화면에서는 스캔 버튼을 누른 채 조준하고 손을 떼면 스캔해요. 틀리면 5초 쉬어요. 마지막 15초에는 스캔 버튼이나 스페이스바를 길게 눌러 쉬지 않고 쏠 수 있어요.</p>
  <p>④ <b>숨는 친구</b>는 벽과 진열대를 이용해 숨을 수 있어요. 룰렛이 멈추면 로봇 두 대를 보고 하나를 골라요. 고른 동작은 계속 유지돼요. 경기 절반이 지나면 딱 한 번 다시 골라요. 고르지 않으면 첫 동작 때 1번으로 정해져요. E키나 동작 버튼을 누르는 동안 동작을 하며 게이지가 줄어요. 떼면 멈추고 게이지가 다시 차요. 꽉 차면 선택한 동작이 더 크고 길게 나와요. 친구 머리 위 민트색 ◆ 표시는 숨는 친구끼리만 보여요. 진정하기는 한 번만 10초, 당근은 3초씩 늦춰요.</p>
  <p>⑤ <b>토끼 점프 미션</b> 신호음이 울리면 주민들이 귀를 쫑긋 세우고 한 번 뛰어요. 숨는 친구는 5초 안에 점프 버튼이나 R을 한 번 눌러요. 혼자 뛰지 않으면 탐정의 눈에 띌 수 있어요!</p>
@@ -143,7 +144,7 @@ $('#solo').onclick = () => {
       <button data-role="hide">숨는 친구</button>
     </div>
     <p id="practiceTip" aria-live="polite"></p>
-    <div class="stack"><button class="gold" id="museum">별빛 쇼핑몰 · 실내 탐험</button><button id="tutorial">구름마을 광장 · 튜토리얼</button></div>`)
+    <div class="stack"><button class="gold" id="museum">별빛 쇼핑몰 · 실내 탐험</button><button id="station">우주 정거장 · 가속 통로</button><button id="tutorial">구름마을 광장 · 튜토리얼</button></div>`)
   let role
   const choices = content.querySelectorAll('[data-role]')
   function select(value) {
@@ -162,6 +163,7 @@ $('#solo').onclick = () => {
       cue('tap')
     }
   $('#tutorial').onclick = () => connect({ cmd: 'solo', role })
+  $('#station').onclick = () => connect({ cmd: 'solo', role, map: 'station' })
   $('#museum').onclick = () => connect({ cmd: 'solo', role, map: 'museum' })
 }
 function send(cmd, extra = {}) {
@@ -389,18 +391,19 @@ function teacherLobby() {
         id,
         id === 'selected'
           ? sel.value || null
-          : id === 'indoor'
-            ? sel.value === 'true'
+          : id === 'map'
+            ? sel.value
             : Number(sel.value),
       )
   }
   options(
-    'indoor',
+    'map',
     [
-      [true, '별빛 쇼핑몰'],
-      [false, '구름마을 광장'],
+      ['museum', '별빛 쇼핑몰'],
+      ['station', '우주 정거장'],
+      ['tutorial', '구름마을 광장'],
     ],
-    indoor,
+    state.station ? 'station' : indoor ? 'museum' : 'tutorial',
   )
   options(
     'limit',
@@ -434,7 +437,7 @@ function teacherPanel(out) {
  <div class="deskGrid"><section><h3>게임 설정</h3>
  <div id="teacherMode" role="group" aria-label="선생님 참여 방식">
  <button id="watch">관전하기</button><button id="participate">직접 참가</button></div>
- <label>맵<select id="indoor"></select></label>
+ <label>맵<select id="map"></select></label>
  <label>제한 시간<select id="duration"></select></label>
  <label>학생 정원<select id="limit"></select></label>
  <label>술래<select id="selected"></select></label>
@@ -457,7 +460,7 @@ function render() {
   if (phase === 'lobby') {
     if (host) teacherPanel(out)
     else
-      room.innerHTML = `<section class="panel stack"><div>${state.indoor ? '별빛 쇼핑몰' : '구름마을 광장'} · ${durationLabel(state.duration)}</div><div id="code">${code}</div>
+      room.innerHTML = `<section class="panel stack"><div>${state.station ? '우주 정거장' : state.indoor ? '별빛 쇼핑몰' : '구름마을 광장'} · ${durationLabel(state.duration)}</div><div id="code">${code}</div>
  <div>${state.teacherPlays ? '선생님도 함께해요!' : '선생님은 관전해요.'}</div>
  <div>참가한 친구 · ${names.length} / ${state.limit}</div><div class="list">${names.map((n) => '<span>' + n + '</span>').join('')}</div>
  <p>선생님이 시작할 때까지 기다려 주세요.</p>${out}</section>`
@@ -572,7 +575,7 @@ function update() {
   world.frame(frame)
   const [, x, y] = frame.actors.find((a) => a[0] === state.me) ?? frame.hunter
   $('#area').textContent = state.indoor
-    ? area(x, y)
+    ? state.station ? stationArea((x - 400) / 20, (y - 274) / 20) : area(x, y)
     : x < 0
       ? '서쪽 정원'
       : x > 800
@@ -660,7 +663,7 @@ function update() {
     const alive = !!self
     const acting = !!moves[self?.[3]] || self?.[3] === 'bunnyJump'
     info = alive ? '' : '들켰어요! 탐정 시점으로 관전 중'
-    if (freePractice) info = '자유 연습 · 술래와 시간 제한이 없어요.'
+    if (freePractice && !state.station) info = '자유 연습 · 술래와 시간 제한이 없어요.'
     const bunnyJump = $('#bunnyJump')
     bunnyJump.hidden = !alive || !frame.signal
     if (!bunnyJump.hidden)
@@ -674,6 +677,8 @@ function update() {
     $('#calm').disabled = !frame.calm || full || frame.performing
     $('#stick').hidden = !alive
   }
+  if (state.station && !frame.cooldown && onLane((x - 400) / 20, (y - 274) / 20))
+    info = '⚡ 이동 속도 1.5배'
   if (frame.rapid)
     info =
       state.role === 'find'

@@ -1,3 +1,4 @@
+import { speedFactor } from './public/station.js'
 import { fullyOccluded, clearance, inside, halfWidth, halfDepth } from './public/museum.js'
 import {
   constrain,
@@ -24,6 +25,8 @@ for (const name of [
   'world.js',
   'rules.js',
   'museum.js',
+  'station.js',
+  'spaceport.js',
   'style.css',
 ])
   assets.set(name, readFileSync(new URL('public/' + name, import.meta.url)))
@@ -74,6 +77,7 @@ function sync(r) {
       teacherPlays: r.teacherPlays,
       solo: r.solo,
       indoor: r.indoor,
+      station: r.station,
       phase: r.phase,
       limit: r.limit,
       duration: r.duration,
@@ -148,11 +152,11 @@ function leave(p, kicked = false) {
   }
   sync(r)
 }
-function freeSpot(occupied = []) {
+function freeSpot(station, occupied = []) {
   for (;;) {
     const x = 400 + randomInt(-halfWidth * 20 + 60, halfWidth * 20 - 59),
       y = 274 + randomInt(-halfDepth * 20 + 60, halfDepth * 20 - 59)
-    const p = inside({ x, y }, 31)
+    const p = inside({ x, y, station }, 31)
     if (p.x === x && p.y === y && occupied.every((o) => Math.hypot(x - o.x, y - o.y) >= 90)) return p
   }
 }
@@ -180,7 +184,7 @@ function target(a) {
 }
 function carrot(a) {
   if (a.indoor) {
-    const { x, y } = freeSpot()
+    const { x, y } = freeSpot(a.station)
     return [x, y]
   }
   const [x, y] = [
@@ -254,11 +258,12 @@ function start(r) {
       ? null
       : {
           indoor: r.indoor,
+          station: r.station,
           id: -1,
           x: r.indoor ? 455 : 400,
-          y: r.indoor ? 479 : 439,
+          y: r.station ? 554 : r.indoor ? 479 : 439,
           tx: r.indoor ? 455 : 400,
-          ty: r.indoor ? 479 : 439,
+          ty: r.station ? 554 : r.indoor ? 479 : 439,
           angle: Math.PI,
         },
     total: hidden.length,
@@ -283,7 +288,7 @@ function start(r) {
       auto: true,
     }
     if (r.indoor) {
-      Object.assign(a, freeSpot(occupied), { indoor: true })
+      Object.assign(a, freeSpot(r.station, occupied), { indoor: true })
       occupied.push(a)
     }
     constrain(a)
@@ -399,10 +404,11 @@ function tick(r, now) {
       }
     if (!a.auto) updateStamina(a, now)
     const running = a.sprint && !a.exhausted
-    const step = a === r.hunter ? (running ? 12 : 8) : running ? 9 : 5
+    const speed = a === r.hunter ? (running ? 12 : 8) : running ? 9 : 5
+    const step = a.station ? Math.min(dist, speed * speedFactor(a)) : speed
     drain(a, now)
     const dancing = a.action === 'breakdance' && a.until > now
-    a.walk = !dancing && dist > step / 2
+    a.walk = !dancing && dist > speed / 2
     a.gait = a.walk ? (running ? 'run' : 'walk') : ''
     if (a.walk) {
       a.x += (dx / dist) * step
@@ -534,7 +540,8 @@ function handle(ws, m, ip) {
         selected: null,
         solo,
         freePractice: solo && m.role === 'hide',
-        indoor: !solo || m.map === 'museum',
+        indoor: !solo || m.map === 'museum' || m.map === 'station',
+        station: solo && m.map === 'station',
         phase: 'lobby',
       }
       rooms.set(code, r)
@@ -604,12 +611,16 @@ function handle(ws, m, ip) {
           value >= Math.max(2, r.players.length) &&
           value <= 30) ||
         (key === 'teacherPlays' && typeof value === 'boolean') ||
+        (key === 'map' && ['station', 'museum', 'tutorial'].includes(value)) ||
         (key === 'indoor' && typeof value === 'boolean') ||
         (key === 'locked' && typeof value === 'boolean') ||
         (key === 'selected' &&
           (value === null || participants(r).some((q) => q.id === value)))
       if (!valid) return notice(p, '설정값을 확인해 주세요.')
-      r[key] = value
+      if (key === 'map' || key === 'indoor') {
+        r.station = value === 'station'
+        r.indoor = key === 'map' ? value !== 'tutorial' : value
+      } else r[key] = value
       if (!r.teacherPlays && r.selected === r.host.id) r.selected = null
       return sync(r)
     }
@@ -701,7 +712,7 @@ function handle(ws, m, ip) {
   }
   if (m.cmd === 'move' && Number.isFinite(m.x) && Number.isFinite(m.y)) {
     if (a.indoor) {
-      const dest = inside({ x: m.x, y: m.y })
+      const dest = inside({ x: m.x, y: m.y, station: a.station })
       a.tx = dest.x
       a.ty = dest.y
       return

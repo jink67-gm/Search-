@@ -1,3 +1,4 @@
+import { stationWalls } from './station.js'
 // Same floor plan for collision, visibility, map and meshes. Twenty units per metre.
 export const halfWidth = 56
 export const halfDepth = 32
@@ -118,7 +119,7 @@ export function inside(a, pad = 18) {
   a.x = Math.max(400 - dx, Math.min(400 + dx, a.x))
   a.y = Math.max(274 - dy, Math.min(274 + dy, a.y))
   for (let i = 0; i < 3; i++)
-    for (const b of walls) {
+    for (const b of a.station ? stationWalls : walls) {
       const dx = a.x - b.x,
         dy = a.y - b.y
       const px = b.w + pad - Math.abs(dx),
@@ -132,7 +133,7 @@ export function inside(a, pad = 18) {
 // Ray against solid wall rectangles, in units of the supplied direction.
 export function clearance(a, dx, dy, max = 1, pad = 0) {
   let limit = max
-  for (const b of walls) {
+  for (const b of a.station ? stationWalls : walls) {
     const x = b.x - a.x,
       y = b.y - a.y,
       w = b.w + pad,
@@ -151,6 +152,7 @@ export const visible = (a, b) => clearance(a, b.x - a.x, b.y - a.y) === 1
 
 // Render visibility is deliberately wider than the scan and radar ray.
 // Only floor-to-ceiling walls can cover every part of a jumping robot.
+const stationCover = stationWalls.filter(b => b.kind === 'bulkhead')
 const solidWalls = walls.filter((b) =>
   ['front', 'wall', 'ramp'].includes(b.kind),
 )
@@ -174,7 +176,7 @@ function covers(a, b, across, along, halfLength) {
   return true
 }
 export function fullyOccluded(camera, robot) {
-  return solidWalls.some((wall) => {
+  return (camera.station ? stationCover : solidWalls).some((wall) => {
     const ax = camera.x - wall.x,
       ay = camera.y - wall.y
     const bx = robot.x - wall.x,
