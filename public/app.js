@@ -107,7 +107,7 @@ dialog.addEventListener('close', () => {
 $('#help').onclick = () => {
   cue('tap')
   show(`<h2>게임 방법</h2><div style="text-align:left">
- <p>① 선생님이 만든 방의 번호 6자리와 별명을 입력해요. 선생님도 같이 할 수 있어요. 참가자가 2명 이상이면 시작해요.</p>
+ <p>① 선생님이 만든 방의 번호 6자리와 별명을 입력해요. 선생님도 같이 할 수 있어요. 술래보다 참가자가 한 명 이상 더 있어야 시작해요.</p>
  <p>② 게임 화면을 한 번 클릭한 뒤 마우스로 둘러봐요. Esc를 누르면 커서가 돌아와요. WASD나 방향키로 움직여요. 태블릿에서는 드래그로 둘러보고 왼쪽 스틱으로 움직여요. 달리기 버튼이나 Shift를 꾹 누르고 움직여요. 우주 정거장의 민트색 통로에서는 모두 1.5배 빨라져요. 걸을 때나 쉴 때 스태미나가 다시 차요.</p>
  <p>③ <b>빨간 탐정</b>은 제한 시간 안에 특별한 동작을 하는 노란 로봇을 찾아요. 중앙 조준선을 맞추고 클릭이나 스페이스바로 스캔해요. 키보드로는 J·L로 좌우, I·K로 위아래를 조준하고 F로 확대해요. 터치 화면에서는 스캔 버튼을 누른 채 조준하고 손을 떼면 스캔해요. 틀리면 5초 쉬어요. 마지막 15초에는 스캔 버튼이나 스페이스바를 길게 눌러 쉬지 않고 쏠 수 있어요.</p>
  <p>④ <b>숨는 친구</b>는 벽과 진열대를 이용해 숨을 수 있어요. 룰렛이 멈추면 로봇 두 대를 보고 하나를 골라요. 고른 동작은 계속 유지돼요. 경기 절반이 지나면 딱 한 번 다시 골라요. 고르지 않으면 첫 동작 때 1번으로 정해져요. E키나 동작 버튼을 누르는 동안 동작을 하며 게이지가 줄어요. 떼면 멈추고 게이지가 다시 차요. 꽉 차면 선택한 동작이 더 크고 길게 나와요. 친구 머리 위 민트색 ◆ 표시는 숨는 친구끼리만 보여요. 진정하기는 한 번만 10초, 당근은 3초씩 늦춰요.</p>
@@ -221,7 +221,11 @@ function connect(data) {
         teacherLobby()
         return
       }
-      if (!change && m.host && m.phase === 'play') roster()
+      if (!change && m.host && m.phase === 'play') {
+        roster()
+        if (m.role === 'watch')
+          $('.hud strong').textContent = '관전 · ' + m.detectives[0]
+      }
       if (change || m.phase === 'lobby') {
         dialog.close()
         home.hidden = true
@@ -318,7 +322,10 @@ function change(key, value) {
   send('settings', { key, value })
 }
 function kick(q) {
-  const detective = state.phase === 'play' && state.detective === q.name
+  const detective =
+    state.phase === 'play' &&
+    state.detectives?.includes(q.name) &&
+    state.detectives.length === 1
   show(`<h2>${q.name} 학생을 내보낼까요?</h2>
  <p>${detective ? '현재 술래를 내보내면 라운드가 종료됩니다.' : '기존 접속과 재접속 권한이 해제됩니다.'}</p>
  <p>입장을 잠그면 대기실에서 다시 열 때까지 새 학생도 입장할 수 없습니다.</p>
@@ -357,7 +364,7 @@ function teacherLobby() {
     roster: people,
   } = state
   const count = people.length + Number(teacherPlays)
-  const ready = count >= 2 && people.every((q) => q.online)
+  const ready = count > state.hunterCount && people.every((q) => q.online)
   for (const button of document.querySelectorAll('#teacherMode button')) {
     const play = button.id === 'participate'
     button.setAttribute('aria-pressed', String(teacherPlays === play))
@@ -378,6 +385,18 @@ function teacherLobby() {
       : teacherPlays
         ? '학생 1명부터 함께 시작할 수 있어요.'
         : '학생 2명부터 시작할 수 있어요.'
+  if (state.hunterCount > 1)
+    $('#status').textContent = !ready
+      ? '술래 ' +
+        state.hunterCount +
+        '명 · 참가자 ' +
+        (state.hunterCount + 1) +
+        '명 이상 모두 연결해야 해요.'
+      : '술래 ' +
+        state.hunterCount +
+        '명 · 숨는 친구 ' +
+        (count - state.hunterCount) +
+        '명'
   if ($('#joined')) $('#joined').textContent = names.length + '명 입장'
   function options(id, pairs, value) {
     const sel = $('#' + id)
@@ -419,9 +438,14 @@ function teacherLobby() {
     duration,
   )
   options(
+    'hunterCount',
+    [1, 2, 3, 4, 5].map((n) => [n, n + '명']),
+    state.hunterCount,
+  )
+  options(
     'selected',
     [
-      ['', '무작위 · 연속 제외'],
+      ['', '무작위 · 새 술래 우선'],
       ...(teacherPlays ? [['teacher', '선생님 (나)']] : []),
       ...people.map((q) => [q.id, q.name]),
     ],
@@ -440,7 +464,8 @@ function teacherPanel(out) {
  <label>맵<select id="map"></select></label>
  <label>제한 시간<select id="duration"></select></label>
  <label>학생 정원<select id="limit"></select></label>
- <label>술래<select id="selected"></select></label>
+ <label>술래 수<select id="hunterCount"></select></label>
+ <label>술래 1명 지정<select id="selected"></select></label>
  </section><section><div class="deskHead"><h3 id="joinedCount"></h3><button id="lock"></button></div><div id="students"></div></section></div>
  <div class="deskHead"><span id="status" role="status"></span><button id="start" class="gold">게임 시작</button></div></section>`
   $('#copy').onclick = copyInvite
@@ -460,7 +485,7 @@ function render() {
   if (phase === 'lobby') {
     if (host) teacherPanel(out)
     else
-      room.innerHTML = `<section class="panel stack"><div>${state.station ? '우주 정거장' : state.indoor ? '별빛 쇼핑몰' : '구름마을 광장'} · ${durationLabel(state.duration)}</div><div id="code">${code}</div>
+      room.innerHTML = `<section class="panel stack"><div>${state.station ? '우주 정거장' : state.indoor ? '별빛 쇼핑몰' : '구름마을 광장'} · ${durationLabel(state.duration)} · 술래 ${state.hunterCount}명</div><div id="code">${code}</div>
  <div>${state.teacherPlays ? '선생님도 함께해요!' : '선생님은 관전해요.'}</div>
  <div>참가한 친구 · ${names.length} / ${state.limit}</div><div class="list">${names.map((n) => '<span>' + n + '</span>').join('')}</div>
  <p>선생님이 시작할 때까지 기다려 주세요.</p>${out}</section>`
@@ -484,7 +509,7 @@ function render() {
           ? '연습 · 탐정'
           : '탐정'
         : role === 'watch'
-          ? '관전 · ' + detective
+          ? '관전 · ' + state.detectives[0]
           : solo
             ? '연습 · 숨는 친구'
             : '숨는 친구'

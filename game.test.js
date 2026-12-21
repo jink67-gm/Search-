@@ -724,3 +724,45 @@ test('teacher can run the station and then return to the mall', async (t) => {
   const mall = await student.next('frame')
   assert.equal(mall.hunter[2], 479)
 })
+
+test('two detectives have independent views, inputs and scan timers', async (t) => {
+  const { open } = await setup(t)
+  const host = await open()
+  host.send('create', { pin: process.env.TEACHER_PIN })
+  const { code } = await host.next('room')
+  const players = []
+  for (const name of ['가', '나', '다']) {
+    const s = await open()
+    players.push(s)
+    s.send('join', { code, name })
+    await s.next('room')
+  }
+  host.send('settings', { key: 'hunterCount', value: 3 })
+  const lobby = await host.next('room', (m) => m.hunterCount === 3)
+  host.send('start')
+  await host.next('notice')
+  host.send('settings', { key: 'hunterCount', value: 2 })
+  host.send('settings', { key: 'selected', value: lobby.roster[0].id })
+  await host.next('room', (m) => m.selected === lobby.roster[0].id)
+  const ready = players.map((s) => s.next('room', (m) => m.phase === 'play'))
+  host.send('start')
+  const roles = await Promise.all(ready)
+  assert.equal(roles[0].me, -1)
+  const second = players[roles.findIndex((m) => m.me === -2)]
+  const runner = players[roles.findIndex((m) => m.role === 'hide')]
+  const first = players[0]
+  const view = await second.next('frame')
+  assert.equal(view.hunter[0], -2)
+  assert.equal(view.otherHunters[0][0], -1)
+  assert.equal(view.total, 1)
+  first.send('scan', { yaw: 0, pitch: -0.3 })
+  assert.equal((await first.next('frame', (m) => m.beam)).beam.source, -1)
+  assert.equal((await second.next('frame')).cooldown, 0)
+  second.send('scan', { yaw: 1, pitch: -0.3 })
+  assert.equal((await second.next('frame', (m) => m.beam)).beam.source, -2)
+  first.send('leave')
+  const after = await runner.next('frame', (m) => m.otherHunters.length === 0)
+  assert.equal(after.hunter[0], -2)
+  host.send('stop')
+  await host.next('room', (m) => m.phase === 'end')
+})

@@ -19,6 +19,12 @@ export const bunnyJumpMs = 1000
 export const bigMotionMs = 3600
 export const rapidIntervalMs = 250
 export const moves = {
+  duck: '오리 튜브 허우적',
+  pizza: '피자 배달 대참사',
+  parcel: '택배 왔어요',
+  ufo: '우주선에 끌려가요',
+  snail: '초고속 달팽이',
+  magnet: '자석에 대롱대롱',
   takeL: 'L을 가져가',
   breakdance: '빙글빙글 바닥 윈드밀',
   frog: '개구리 폴짝',

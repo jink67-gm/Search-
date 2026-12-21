@@ -47,6 +47,15 @@ const rooms = new Map(),
   attempts = new Map()
 const pick = (a) => a[randomInt(a.length)]
 const motions = Object.keys(moves)
+const families = [
+  ['hop', 'frog', 'rocket', 'star'],
+  ['tornado', 'spin', 'breakdance'],
+  ['wave', 'cheer', 'windmill', 'flap'],
+  ['march', 'ski', 'penguin', 'sneak'],
+  ['plane', 'balance'],
+  ['ufo', 'magnet'],
+]
+const family = (move) => families.find((group) => group.includes(move)) ?? move
 const seconds = 150
 function send(p, data) {
   const ws = p.ws
@@ -88,14 +97,15 @@ function sync(r) {
           : undefined,
       selected: p === r.host ? r.selected : undefined,
       names: r.players.map((q) => q.name),
-      role:
-        p === r.detective
-          ? 'find'
-          : p === r.host && !r.solo && !r.teacherPlays
-            ? 'watch'
-            : 'hide',
-      detective: r.detective?.name,
-      me: p === r.detective ? -1 : p.actor?.id,
+      hunterCount: r.hunterCount,
+      role: p.hunter
+        ? 'find'
+        : p === r.host && !r.solo && !r.teacherPlays
+          ? 'watch'
+          : 'hide',
+      detective: r.detectives?.map((q) => q.name).join(', ') || undefined,
+      detectives: r.detectives?.map((q) => q.name),
+      me: p.hunter?.id ?? p.actor?.id,
       choices: p.actor?.choices,
       result: r.result,
     })
@@ -138,7 +148,11 @@ function leave(p, kicked = false) {
   if (r.selected === p.id) r.selected = null
   r.players = r.players.filter((q) => q !== p)
   if (r.phase === 'play') {
-    if (p === r.detective) return finish(r, '탐정이 나갔어요')
+    if (p.hunter) {
+      if (r.detectives.length === 1) return finish(r, '탐정이 나갔어요')
+      r.detectives = r.detectives.filter((q) => q !== p)
+      return sync(r)
+    }
     if (kicked && p.actor) {
       r.actors = r.actors.filter((a) => a !== p.actor)
       r.total--
@@ -215,11 +229,18 @@ function deal(a) {
   const next = []
   while (next.length < 2) {
     if (!a.deck.length) a.deck = [...motions]
-    const available = a.deck.filter(
+    let available = a.deck.filter(
       (m) => !a.choices?.includes(m) && !next.includes(m),
     )
+    const distinct = available.filter((m) => family(m) !== family(next[0]))
+    if (next.length && !distinct.length) {
+      // Borrow from the next deck when only similar gestures remain.
+      available = motions.filter(
+        (m) => !a.choices?.includes(m) && family(m) !== family(next[0]),
+      )
+    } else available = distinct
     const move = pick(available)
-    a.deck.splice(a.deck.indexOf(move), 1)
+    if (a.deck.includes(move)) a.deck.splice(a.deck.indexOf(move), 1)
     next.push(move)
   }
   a.choices = next
@@ -233,19 +254,43 @@ function start(r) {
     return notice(r.host, '참가자가 2명 이상 필요해요.')
   if (r.players.some((q) => !q.ws))
     return notice(r.host, '연결 중인 학생을 기다리거나 내보내 주세요.')
-  const candidates = playing.filter((q) => q.id !== r.last)
+  if (!r.solo && playing.length <= r.hunterCount)
+    return notice(r.host, '숨는 친구가 한 명 이상 필요해요.')
   const bots = r.solo && !r.freePractice
-  r.detective = r.freePractice
-    ? null
-    : r.solo
-      ? r.host
-      : (playing.find((q) => q.id === r.selected) ?? pick(candidates))
-  r.last = r.detective?.id
+  const pinned = playing.find((q) => q.id === r.selected)
+  r.detectives = bots ? [r.host] : pinned ? [pinned] : []
+  while (!r.solo && r.detectives.length < r.hunterCount) {
+    const pool = playing.filter((q) => !r.detectives.includes(q))
+    const fresh = pool.filter((q) => !r.last?.includes(q.id))
+    r.detectives.push(pick(fresh.length ? fresh : pool))
+  }
+  r.last = r.detectives.map((q) => q.id)
+  const occupied = []
+  for (const [i, p] of r.detectives.entries()) {
+    const { x, y } = !r.indoor
+      ? { x: [400, 160, 640, 270, 530][i], y: 439 }
+      : i
+        ? freeSpot(r.station, occupied)
+        : { x: 455, y: r.station ? 554 : 479 }
+    p.hunter = {
+      id: -1 - i,
+      indoor: r.indoor,
+      station: r.station,
+      x,
+      y,
+      tx: x,
+      ty: y,
+      angle: Math.PI,
+      next: 0,
+      lastScan: 0,
+    }
+    occupied.push(p.hunter)
+  }
   const hidden = r.freePractice
     ? [r.host]
     : bots
       ? ['딸기', '포도', '망고'].map((name) => ({ name }))
-      : playing.filter((p) => p !== r.detective)
+      : playing.filter((p) => !p.hunter)
   Object.assign(r, {
     phase: 'play',
     beam: null,
@@ -253,29 +298,14 @@ function start(r) {
     secondHalf: false,
     nextSignal: Date.now() + 20000,
     signalEnd: 0,
-    lastScan: 0,
-    hunter: r.freePractice
-      ? null
-      : {
-          indoor: r.indoor,
-          station: r.station,
-          id: -1,
-          x: r.indoor ? 455 : 400,
-          y: r.station ? 554 : r.indoor ? 479 : 439,
-          tx: r.indoor ? 455 : 400,
-          ty: r.station ? 554 : r.indoor ? 479 : 439,
-          angle: Math.PI,
-        },
     total: hidden.length,
     found: 0,
     miss: 0,
-    next: 0,
     end: r.freePractice
       ? null
       : Date.now() + (r.duration ?? (r.indoor ? 240 : seconds)) * 1000,
   })
-  const count = r.indoor ? Math.max(28, hidden.length + 10) : 24
-  const occupied = r.hunter ? [r.hunter] : []
+  const count = r.indoor ? Math.max(28, hidden.length + 10) : Math.max(24, hidden.length + 5)
   const spots = Array.from({ length: count }, (_, i) => i)
   const cols = Math.ceil(Math.sqrt(count * 1.6))
   r.actors = spots.map((id) => {
@@ -320,15 +350,21 @@ function gesture(a, action, now, big = false) {
   a.action = action
   a.big = big
   a.actionStart = now
-  a.until = now + (action === 'bunnyJump' ? bunnyJumpMs : big ? bigMotionMs : motionDurationMs)
+  a.until =
+    now +
+    (action === 'bunnyJump'
+      ? bunnyJumpMs
+      : big
+        ? bigMotionMs
+        : motionDurationMs)
 }
 function finale(r, now) {
   return r.end !== null && r.end - now <= 15000
 }
-function scanDelay(r, now) {
+function scanDelay(r, h, now) {
   return Math.max(
     0,
-    (finale(r, now) ? r.lastScan + rapidIntervalMs : r.next) - now,
+    (finale(r, now) ? h.lastScan + rapidIntervalMs : h.next) - now,
   )
 }
 // A shared cue gives the robots five seconds to blend in with the crowd.
@@ -359,7 +395,7 @@ function updateStamina(a, now) {
 }
 function stopInputs(p, now) {
   stopPerform(p.actor, now)
-  const body = p === p.room?.detective ? p.room.hunter : p.actor
+  const body = p.hunter ?? p.actor
   if (body) body.sprint = false
 }
 function tick(r, now) {
@@ -376,7 +412,8 @@ function tick(r, now) {
     }
   }
   signal(r, alive, now)
-  const bodies = r.hunter ? [...alive, r.hunter] : alive
+  const hunters = r.detectives.map((p) => p.hunter)
+  const bodies = [...alive, ...hunters]
   for (const a of bodies) {
     if (a.auto && --a.change <= 0) target(a)
     let dx = a.tx - a.x,
@@ -404,7 +441,7 @@ function tick(r, now) {
       }
     if (!a.auto) updateStamina(a, now)
     const running = a.sprint && !a.exhausted
-    const speed = a === r.hunter ? (running ? 12 : 8) : running ? 9 : 5
+    const speed = a.id < 0 ? (running ? 12 : 8) : running ? 9 : 5
     const step = a.station ? Math.min(dist, speed * speedFactor(a)) : speed
     drain(a, now)
     const dancing = a.action === 'breakdance' && a.until > now
@@ -454,10 +491,23 @@ function tick(r, now) {
     ]
   })
   // Cull only behind solid walls. The camera handles partial cover.
-  const renderable =
-    r.indoor && !r.solo
-      ? actors.filter(([, x, y]) => !fullyOccluded(r.hunter, { x, y }))
-      : actors
+  const views = new Map()
+  function view(h) {
+    if (!r.indoor || r.solo) return actors
+    if (!views.has(h))
+      views.set(
+        h,
+        actors.filter(([, x, y]) => !fullyOccluded(h, { x, y })),
+      )
+    return views.get(h)
+  }
+  const positions = hunters.map((h) => [
+    h.id,
+    Math.round(h.x),
+    Math.round(h.y),
+    h.gait,
+    h.angle,
+  ])
   // Only live teammates receive these IDs. Neither the hunter nor spectators
   // can use them to distinguish players from background robots.
   const team = group(r)
@@ -465,18 +515,15 @@ function tick(r, now) {
     .map((p) => p.actor.id)
   for (const p of group(r)) {
     const a = p.actor
-    const self = p === r.detective ? r.hunter : a
+    const self = p.hunter ?? a
+    const focus = p.hunter ?? hunters[0]
+    const beam = p.hunter ? p.hunter.beam : r.beam
     send(p, {
       type: 'frame',
-      actors: !a || a.caught ? renderable : actors,
-      hunter: r.hunter && [
-        -1,
-        Math.round(r.hunter.x),
-        Math.round(r.hunter.y),
-        r.hunter.gait,
-        r.hunter.angle,
-      ],
-      beam: r.beam?.until > now ? r.beam : null,
+      actors: !a || a.caught ? view(focus) : actors,
+      hunter: positions.find((row) => row[0] === focus?.id) ?? null,
+      otherHunters: positions.filter((row) => row[0] !== focus.id),
+      beam: beam?.until > now ? beam : null,
       choices: a?.choices,
       chosen: a?.chosen,
       locked: a?.locked,
@@ -497,7 +544,10 @@ function tick(r, now) {
       signal: Math.max(0, Math.ceil((r.signalEnd - now) / 1000)),
       jumped: !!a?.jumped,
       rapid: finale(r, now),
-      cooldown: finale(r, now) ? 0 : Math.ceil(scanDelay(r, now) / 1000),
+      cooldown:
+        !p.hunter || finale(r, now)
+          ? 0
+          : Math.ceil(scanDelay(r, p.hunter, now) / 1000),
       clue: a ? Math.ceil((a.clue - now) / 1000) : null,
       calm: a?.calm,
       carrot: a?.carrot,
@@ -538,6 +588,7 @@ function handle(ws, m, ip) {
         duration: solo ? null : 240,
         locked: false,
         selected: null,
+        hunterCount: 1,
         solo,
         freePractice: solo && m.role === 'hide',
         indoor: !solo || m.map === 'museum' || m.map === 'station',
@@ -610,6 +661,10 @@ function handle(ws, m, ip) {
           Number.isInteger(value) &&
           value >= Math.max(2, r.players.length) &&
           value <= 30) ||
+        (key === 'hunterCount' &&
+          Number.isInteger(value) &&
+          value >= 1 &&
+          value <= 5) ||
         (key === 'teacherPlays' && typeof value === 'boolean') ||
         (key === 'map' && ['station', 'museum', 'tutorial'].includes(value)) ||
         (key === 'indoor' && typeof value === 'boolean') ||
@@ -628,11 +683,14 @@ function handle(ws, m, ip) {
     if (!r.solo && m.cmd === 'stop' && r.phase === 'play')
       return finish(r, '선생님이 라운드를 마쳤어요')
     if (m.cmd === 'again' && r.phase === 'end') {
-      for (const q of group(r)) delete q.actor
+      for (const q of group(r)) {
+        delete q.actor
+        delete q.hunter
+      }
       Object.assign(r, {
         phase: 'lobby',
         result: null,
-        detective: null,
+        detectives: [],
         actors: [],
       })
       return r.solo ? start(r) : sync(r)
@@ -640,7 +698,7 @@ function handle(ws, m, ip) {
   }
   if (r.phase !== 'play') return
   if (r.end !== null && now >= r.end) return finish(r, '시간이 다 됐어요!')
-  if (m.cmd === 'scan' && p === r.detective && !scanDelay(r, now)) {
+  if (m.cmd === 'scan' && p.hunter && !scanDelay(r, p.hunter, now)) {
     if (
       !Number.isFinite(m.yaw) ||
       !Number.isFinite(m.pitch) ||
@@ -654,25 +712,32 @@ function handle(ws, m, ip) {
       y,
       height,
       blocked,
-    } = scan(r.hunter, r.actors, m.yaw, m.pitch)
-    r.lastScan = now
-    r.beam = { x, y, height, until: now + 550, hit: !!a?.special }
-    r.next = now + 700
+    } = scan(p.hunter, r.actors, m.yaw, m.pitch)
+    p.hunter.lastScan = now
+    r.beam = p.hunter.beam = {
+      source: p.hunter.id,
+      x,
+      y,
+      height,
+      until: now + 550,
+      hit: !!a?.special,
+    }
+    p.hunter.next = now + 700
     if (!a && finale(r, now)) return
     if (!a) return notice(p, blocked ? '엄폐물에 막혔어요!' : '빗나갔어요!')
     if (a.special) {
       a.caught = now
       r.found++
-      r.next = now + 500
+      p.hunter.next = now + 500
       notice(p, '찾았다! ' + a.name)
       if (r.found === r.total) finish(r, '모두 찾았어요!')
     } else {
       r.miss++
-      r.next = now + 5000
+      p.hunter.next = now + 5000
       if (!finale(r, now)) notice(p, '평범한 주민이에요. 5초 쉬어요!')
     }
   }
-  const a = p === r.detective ? r.hunter : p.actor
+  const a = p.hunter ?? p.actor
   if (!a || a.caught) return
   if (m.cmd === 'run') a.sprint = true
   if (m.cmd === 'walk') a.sprint = false
