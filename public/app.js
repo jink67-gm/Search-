@@ -107,11 +107,11 @@ $('#help').onclick = () => {
   cue('tap')
   show(`<h2>게임 방법</h2><div style="text-align:left">
  <p>① 선생님이 만든 방의 번호 6자리와 별명을 입력해요. 선생님도 같이 할 수 있어요. 참가자가 2명 이상이면 시작해요.</p>
- <p>② 드래그로 둘러보고 바닥을 누르거나 WASD, 방향키로 움직여요. 태블릿에서는 왼쪽 스틱으로 움직여요. 달리기 버튼이나 Shift를 누르면 3초 동안 빨라져요.</p>
- <p>③ <b>빨간 탐정</b>은 제한 시간 안에 특별한 동작을 하는 노란 로봇을 찾아요. 드래그로 중앙 조준선을 맞추고 클릭이나 스페이스바로 스캔해요. 키보드로는 J·L로 좌우, I·K로 위아래를 조준하고 F로 확대해요. 터치 화면에서는 스캔 버튼을 누른 채 조준하고 손을 떼면 스캔해요. 틀리면 5초 쉬어요. 마지막 15초에는 스캔 버튼이나 스페이스바를 길게 눌러 쉬지 않고 쏠 수 있어요.</p>
- <p>④ <b>숨는 친구</b>는 벽과 진열대를 이용해 숨을 수 있어요. 룰렛이 멈추면 로봇 두 대를 보고 하나를 골라요. 고른 동작은 계속 유지돼요. 경기 절반이 지나면 딱 한 번 다시 골라요. 고르지 않으면 첫 동작 때 1번으로 정해져요. 동작을 하면 게이지가 비워져요. 절반부터 미리 할 수 있고, 꽉 차면 선택한 동작이 더 크고 길게 나와요. 친구 머리 위 민트색 ◆ 표시는 숨는 친구끼리만 보여요. 진정하기는 한 번만 10초, 당근은 3초씩 늦춰요.</p>
+ <p>② 게임 화면을 한 번 클릭한 뒤 마우스로 둘러봐요. Esc를 누르면 커서가 돌아와요. WASD나 방향키로 움직여요. 태블릿에서는 드래그로 둘러보고 왼쪽 스틱으로 움직여요. 달리기 버튼이나 Shift를 꾹 누르고 움직여요. 걸을 때나 쉴 때 스태미나가 다시 차요.</p>
+ <p>③ <b>빨간 탐정</b>은 제한 시간 안에 특별한 동작을 하는 노란 로봇을 찾아요. 중앙 조준선을 맞추고 클릭이나 스페이스바로 스캔해요. 키보드로는 J·L로 좌우, I·K로 위아래를 조준하고 F로 확대해요. 터치 화면에서는 스캔 버튼을 누른 채 조준하고 손을 떼면 스캔해요. 틀리면 5초 쉬어요. 마지막 15초에는 스캔 버튼이나 스페이스바를 길게 눌러 쉬지 않고 쏠 수 있어요.</p>
+ <p>④ <b>숨는 친구</b>는 벽과 진열대를 이용해 숨을 수 있어요. 룰렛이 멈추면 로봇 두 대를 보고 하나를 골라요. 고른 동작은 계속 유지돼요. 경기 절반이 지나면 딱 한 번 다시 골라요. 고르지 않으면 첫 동작 때 1번으로 정해져요. E키나 동작 버튼을 누르는 동안 동작을 하며 게이지가 줄어요. 떼면 멈추고 게이지가 다시 차요. 꽉 차면 선택한 동작이 더 크고 길게 나와요. 친구 머리 위 민트색 ◆ 표시는 숨는 친구끼리만 보여요. 진정하기는 한 번만 10초, 당근은 3초씩 늦춰요.</p>
  <p>⑤ <b>토끼 점프 미션</b> 신호음이 울리면 주민들이 귀를 쫑긋 세우고 한 번 뛰어요. 숨는 친구는 5초 안에 점프 버튼이나 R을 한 번 눌러요. 혼자 뛰지 않으면 탐정의 눈에 띌 수 있어요!</p>
- <p>⑥ 모두 찾으면 탐정 승리! 한 명이라도 남으면 숨은 친구들이 이겨요.</p></div>
+ <p>⑥ 모두 찾으면 탐정 승리! 한 명이라도 남으면 숨는 친구들이 이겨요.</p></div>
  <button style="width:100%" class="gold" id="ok">알겠어요!</button>`)
   $('#ok').onclick = () => dialog.close()
 }
@@ -140,7 +140,7 @@ $('#solo').onclick = () => {
   show(`<h2>혼자 연습하기</h2>
     <div class="practiceRoles" role="group" aria-label="역할 선택">
       <button data-role="find">탐정</button>
-      <button data-role="hide">숨은 로봇</button>
+      <button data-role="hide">숨는 친구</button>
     </div>
     <p id="practiceTip" aria-live="polite"></p>
     <div class="stack"><button class="gold" id="museum">별빛 쇼핑몰 · 실내 탐험</button><button id="tutorial">구름마을 광장 · 튜토리얼</button></div>`)
@@ -466,7 +466,7 @@ function render() {
     const label = win
       ? '탐정 승리!'
       : result.reason.includes('시간')
-        ? '숨은 친구들 승리!'
+        ? '숨는 친구들 승리!'
         : '라운드 종료'
     room.innerHTML = `<section class="panel stack"><h2>${label}</h2><div>${result.reason}</div>
  <p>탐정 · ${detective}<br>찾은 친구 ${result.found} / ${result.total}명 · 실수 ${result.miss}번 · ${result.points}점</p>
@@ -483,18 +483,18 @@ function render() {
         : role === 'watch'
           ? '관전 · ' + detective
           : solo
-            ? '연습 · 숨은 로봇'
-            : '숨은 로봇'
+            ? '연습 · 숨는 친구'
+            : '숨는 친구'
     room.innerHTML = `<section id="arena">
       <div class="hud"><strong>${label}</strong> <span id="area"></span><div id="count"></div></div>
       <div id="time"></div>
-      ${role !== 'watch' ? '<button id="run" aria-label="달리기" aria-keyshortcuts="Shift" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h6l6 8-6 8H2l6-8zm10 0h5l6 8-6 8h-5l6-8z"/></svg><span></span></button>' : ''}
+      ${role !== 'watch' ? '<button id="run" aria-label="달리기" aria-keyshortcuts="Shift" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h6l6 8-6 8H2l6-8zm10 0h5l6 8-6 8h-5l6-8z"/></svg><span></span><meter id="stamina" aria-label="스태미나" max="100" value="100"></meter></button>' : ''}
       ${role === 'hide' ? '<button id="bunnyJump" class="gold" aria-keyshortcuts="R" hidden></button>' : ''}
       <div id="corner"><div><button id="playSound"></button>${host && !solo ? '<button id="manage">학생 관리</button><button id="stop">라운드 종료</button>' : out}</div>
       <canvas id="radar" width="200" height="116"></canvas></div>
       <div id="hint"><span id="info" role="status"></span></div>
       ${role === 'find' ? '<div id="reticle"></div><div id="scanner"><button id="zoom">확대</button><button id="fire">스캔</button></div>' : ''}
-      <div id="keys">${role === 'watch' ? '' : 'WASD 이동 · '}드래그 또는 J L 좌우 · I K 상하</div>
+      <div id="keys">${role === 'watch' ? '' : 'WASD 이동 · '}<span id="lookHint"></span></div>
       ${role !== 'watch' ? '<div id="stick"><div></div></div>' : ''}
       ${
         role === 'hide'
@@ -502,11 +502,10 @@ function render() {
       <div class="rollHeader"><span id="charge"></span>${solo ? '<button id="reroll" disabled>↻ 다시 돌리기</button>' : ''}</div>
       <div id="meter"><div></div></div>
       <div id="reels">${[1, 2].map((n) => '<button disabled data-move=""><span>' + n + '</span></button>').join('')}</div>
-      <div class="choices"><button id="perform" disabled>E 미리 하기</button><button id="calm">Q 진정하기</button></div></section>`
+      <div class="choices"><button id="perform" disabled>E 꾹 누르기</button><button id="calm">Q 진정하기</button></div></section>`
           : ''
       }
     </section>`
-    if ($('#run')) $('#run').onclick = () => send('run')
     if ($('#bunnyJump')) $('#bunnyJump').onclick = () => send('bunnyJump')
     if ($('#manage'))
       $('#manage').onclick = () => {
@@ -517,7 +516,6 @@ function render() {
     if ($('#calm')) {
       if ($('#reroll')) $('#reroll').onclick = () => send('reroll')
       $('#calm').onclick = () => send('calm')
-      $('#perform').onclick = () => send('perform')
       for (const b of document.querySelectorAll('[data-move]'))
         b.onclick = () => {
           send('choose', { move: b.dataset.move })
@@ -560,12 +558,14 @@ function updateReels(acting, freePractice) {
     ? '돌리는 중…'
     : (frame.locked ? '게이지' : frame.secondHalf ? '다시 선택' : '동작 선택') +
       ' · ' + frame.charge + '%'
-  $('#perform').disabled =
+  const perform = $('#perform')
+  perform.textContent = frame.performing ? '동작 중 · 떼기' : touchInput ? '동작 꾹 누르기' : 'E 꾹 누르기'
+  perform.classList.toggle('selected', frame.performing)
+  perform.disabled =
     rolling ||
     (frame.secondHalf && !frame.locked) ||
     frame.signal > 0 ||
-    acting ||
-    (!freePractice && frame.charge < 50)
+    (acting && !frame.performing)
 }
 function update() {
   if (!$('#arena') || !state) return
@@ -589,15 +589,12 @@ function update() {
   if (run) {
     run.hidden =
       state.role === 'hide' && !frame.actors.some(([id]) => id === state.me)
-    run.disabled = frame.runWait > 0
     run.classList.toggle('running', frame.running)
-    run.querySelector('span').textContent = frame.running
-      ? '달리는 중'
-      : frame.runWait
-        ? frame.runWait + '초'
-        : touchInput
-          ? '달리기'
-          : 'Shift 달리기'
+    run.classList.toggle('tired', frame.exhausted)
+    $('#stamina').value = frame.stamina
+    run.querySelector('span').textContent = frame.exhausted
+      ? '회복 중'
+      : touchInput ? '달리기' : 'Shift 달리기'
   }
   if ($('#fire')) {
     $('#fire').disabled = frame.cooldown > 0
@@ -630,6 +627,14 @@ function update() {
       (state.role === 'hide'
         ? ' · 당근 ' + frame.collected + '/5'
         : ' · ' + frame.points + '점')
+  const locked = !!document.pointerLockElement
+  const mouseLook = world.canLock()
+  $('#arena').classList.toggle('aimWalk', locked && state.role === 'hide' && !run.hidden)
+  $('#lookHint').textContent = locked
+    ? '마우스 시점 · Esc 커서 열기'
+    : mouseLook
+      ? '화면 클릭으로 시점 전환'
+      : '드래그 또는 J L · I K'
   let info =
     state.role === 'watch'
       ? '탐정의 시점으로 관전 중'
@@ -637,13 +642,15 @@ function update() {
         ? '스캔 충전 중 · ' + frame.cooldown + '초'
         : touchInput
           ? '스캔 버튼을 누른 채 조준하고 떼면 스캔!'
-          : '클릭 또는 스페이스로 스캔 · F 확대'
+          : mouseLook && !locked
+            ? '화면 클릭으로 조준 시작 · F 확대'
+            : '클릭 또는 스페이스로 스캔 · F 확대'
   if (!freePractice && state.solo && !state.indoor && !frame.cooldown) {
     info =
       frame.seconds > 142
         ? '① WASD, 방향키 또는 스틱으로 이동해 봐!'
         : frame.seconds > 135
-          ? '② 화면을 드래그해서 특별한 동작을 찾아봐!'
+          ? '② 주위를 둘러보고 특별한 동작을 찾아봐!'
           : frame.seconds > 125
             ? '③ 조준선이 청록색이면 스캔! 일반 주민은 피하세요.'
             : info
@@ -656,22 +663,15 @@ function update() {
     if (freePractice) info = '자유 연습 · 술래와 시간 제한이 없어요.'
     const bunnyJump = $('#bunnyJump')
     bunnyJump.hidden = !alive || !frame.signal
-    bunnyJump.disabled = frame.jumped
-    if (!bunnyJump.hidden) {
-      bunnyJump.textContent = frame.jumped
-        ? '✓ 점프 성공'
-        : (touchInput ? '토끼 점프' : 'R 토끼 점프') +
-          ' · ' +
-          frame.signal +
-          '초'
-      if (frame.jumped && !previous?.jumped) cue('success')
-    }
+    if (!bunnyJump.hidden)
+      bunnyJump.textContent = (touchInput ? '토끼 점프' : 'R 토끼 점프') +
+        ' · ' + frame.signal + '초'
     $('#control').hidden = !alive
     if (alive) updateReels(acting, freePractice)
     const full = acting && self[6] && self[3] !== 'bunnyJump'
     $('#meter').classList.toggle('full', !!full)
     $('#meter div').style.width = frame.charge + '%'
-    $('#calm').disabled = !frame.calm || full
+    $('#calm').disabled = !frame.calm || full || frame.performing
     $('#stick').hidden = !alive
   }
   if (frame.rapid)

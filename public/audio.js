@@ -122,7 +122,10 @@ export function toggle(key) {
 export function cue(name) {
   if (!ctx || !settings.sound || document.hidden) return
   const t = ctx.currentTime
-  if (name === 'scan') return note(effects, 83, t, 0.24, 0.12, 'triangle', -24)
+  if (name === 'scan') {
+    note(effects, 72, t, 0.16, 0.08, 'sine', 7)
+    return note(effects, 84, t + 0.055, 0.14, 0.04, 'sine', 3)
+  }
   if (name === 'miss') return note(effects, 62, t, 0.32, 0.09, 'sine', -7)
   const quick = name === 'tap' || name === 'tick'
   cues[name].forEach((pitch, i) => {

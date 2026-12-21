@@ -1,4 +1,4 @@
-import { elevation, walls, halls, clearance, visible } from './museum.js'
+import { elevation, walls, halls, clearance, visible, halfWidth, halfDepth } from './museum.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from './rounded.js'
 import {
@@ -257,7 +257,7 @@ function robot(detective) {
     const arm = part(body.g, s * 0.5, 1.235, 0)
     arm.ball(suit, 0, -0.105, 0, 0.19, 0.264, 0.19, 14)
     arm.cyl(dark, 0, -0.36, 0, 0.125, 0.23)
-    const bends = !detective && s === -1
+    const bends = !detective || s === 1
     const elbow = bends ? part(arm.g, 0, -0.36, 0) : null
     const forearm = bends ? part(elbow.g, 0, 0.36, 0) : arm
     if (bends) {
@@ -269,7 +269,7 @@ function robot(detective) {
     forearm.cyl(trim, 0, -0.568, 0, 0.149, 0.053)
     // Apply wrist twist along the arm before the shoulder swings.
     arm.g.rotation.order = 'XZY'
-    robotHand(forearm, s, bends)
+    robotHand(forearm, s, bends && s === -1)
     if (bends) forearm.bake()
     if (detective && s === -1) {
       arm.g.userData.hasScanner = true
@@ -298,19 +298,14 @@ function robot(detective) {
     }
     arm.bake()
     const leg = part(body.g, s * 0.25, 0.8, 0)
-    leg.cyl(dark, 0, -0.285, 0, 0.143, 0.55)
-    leg.cyl(cream, 0, -0.419, 0, 0.175, 0.107)
-    leg.box(
-      detective ? dark : 0x124ba9,
-      0,
-      -0.61,
-      0.078,
-      0.42,
-      0.33,
-      0.61,
-      0.13,
-    )
-    leg.box(cream, 0, -0.74, 0.078, 0.438, 0.117, 0.63, 0.055)
+    leg.cyl(dark, 0, -0.15, 0, 0.143, 0.3)
+    leg.ball(dark, 0, -0.31, 0, 0.146)
+    const shin = part(leg.g, 0, -0.31, 0)
+    shin.cyl(dark, 0, -0.12, 0, 0.143, 0.24)
+    shin.cyl(cream, 0, -0.109, 0, 0.175, 0.107)
+    shin.box(detective ? dark : 0x124ba9, 0, -0.3, 0.078, 0.42, 0.33, 0.61, 0.13)
+    shin.box(cream, 0, -0.43, 0.078, 0.438, 0.117, 0.63, 0.055)
+    shin.bake()
     leg.bake()
   }
   body.bake()
@@ -324,6 +319,7 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
   const running = move === 'run'
   const walking = running || move === 'walk'
   const cycle = move === 'bunnyJump' ? bunnyJumpMs / 1000 : big ? bigMotionMs / 2000 : motionSeconds
+  if (!big && moves[move]) elapsed %= cycle
   const progress = T.MathUtils.clamp(
     (big && elapsed >= cycle ? elapsed - cycle : elapsed) / cycle,
     0,
@@ -336,7 +332,7 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
   )
   if (!hero && move && !walking) t = progress * motionSeconds
   const body = model.children[1],
-    phase = t * (running ? 15 : 10),
+    phase = t * (running ? (model.userData.sprintRate || 13) : 10),
     step = walking ? Math.sin(phase) * (running ? 1.28 : 1) : 0
   body.position.y =
     0.027 * Math.sin(t * 2.6) +
@@ -355,7 +351,12 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
   const lift = Math.sin(beat / 2) ** 4
   body.scale.setScalar(1)
   body.rotation.order = 'YXZ'
-  body.rotation.x = running ? 0.14 : 0
+  body.rotation.x = running ? 0.105 : 0
+  if (running) {
+    body.position.y = 0.02 + 0.095 * Math.sin(phase) ** 2
+    body.rotation.y = 0.1 * Math.sin(phase)
+    body.rotation.z = 0.035 * Math.cos(phase)
+  }
   body.position.x = body.position.z = 0
   const floorSpin =
     move === 'breakdance'
@@ -498,8 +499,24 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
     leg.rotation.x = -s * step * 0.67
     leg.rotation.z = 0
     ear.rotation.x = 0
+    // Flex the trailing knee on recovery, then extend it for foot contact.
+    const shin = leg.children[0]
+    shin.rotation.x = 0
     let spread
     switch (move) {
+      case 'run': {
+        const stride = s * Math.sin(phase)
+        const recovery = Math.max(0, s * Math.cos(phase))
+        leg.rotation.x = -0.32 - 0.64 * stride - 0.32 * recovery
+        shin.rotation.x = 0.26 + 0.99 * recovery + 0.19 * Math.max(0, -stride)
+        ear.rotation.x = -0.27 + 0.11 * Math.cos(phase * 2)
+        if (!arm.userData.hasScanner) {
+          arm.rotation.x = 0.31 + 0.66 * stride
+          arm.rotation.z = s * 0.22
+          fingers.rotation.x = -1.28
+        }
+        break
+      }
       case 'bunnyJump':
         spread = 0.54 + 1.58 * jump
         ear.rotation.z = -s * (0.24 + (0.79 - 0.98 * jump) * ease)
@@ -599,7 +616,8 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
         : T.MathUtils.smoothstep(Math.abs(arm.rotation.z), 0.35, 1.45)
       arm.rotation.y = -s * (Math.PI / 2) * (1 - open)
     }
-    if (elbow) {
+    if (elbow && s === 1) elbow.rotation.z = running ? 1.08 : 0
+    if (elbow && s === -1) {
       const liftArm = move === 'takeL' ? ease : 0
       const [, index, thumb] = elbow.children[0].children
       index.rotation.x = fingers.rotation.x * (1 - liftArm)
@@ -611,6 +629,7 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
       elbow.position.y = -0.36 * arm.children[1].scale.y
       elbow.scale.y = 1 + 0.21 * liftArm
       elbow.quaternion.identity()
+      if (running) elbow.rotation.z = -1.08
       if (liftArm) {
         arm.rotation.set(-2.18 * ease, 1.57 * (1 - ease), -0.23 - 0.36 * ease)
         elbowRotation.copy(arm.quaternion).invert().multiply(danceRotation)
@@ -906,7 +925,7 @@ function museum(scene) {
   const navy = 0x253454,
     brass = 0xe19a42,
     milk = 0xfff6dd
-  function sign(text, x, y, z, w, h, rot = 0) {
+  function sign(text, x, y, z, w, h, rot = 0, parent = p.g) {
     const canvas = document.createElement('canvas')
     canvas.width = 512
     canvas.height = 128
@@ -923,10 +942,10 @@ function museum(scene) {
     )
     obj.position.set(x, y, z)
     obj.rotation.y = rot
-    p.g.add(obj)
+    parent.add(obj)
   }
-  for (let x = -51; x < 52; x += 2)
-    for (let z = -29; z < 30; z += 2) {
+  for (let x = 1 - halfWidth; x < halfWidth; x += 2)
+    for (let z = 1 - halfDepth; z < halfDepth; z += 2) {
       if (x > -32 && x < -20) continue
       const aisle = Math.abs(z) < 12 && x < 33
       const color = x < -32 ? 0xdba671 : aisle ? 0xffefd8 : 0xe7e2d4
@@ -949,9 +968,9 @@ function museum(scene) {
     sign('2F  ↑  정원', -24.8, 7.2, z, 6, 1.45, Math.PI / 2)
     sign('1F  ↓  광장', -25.2, 7.2, z, 6, 1.45, -Math.PI / 2)
   }
-  box(0xeee0c8, 0, 13.2, 0, 105, 0.4, 61)
-  for (let x = -48; x < 52; x += 8) {
-    box(0xb4aa9c, x, 12.7, 0, 0.32, 0.66, 60)
+  box(0xeee0c8, 0, 13.2, 0, 2 * halfWidth + 1, 0.4, 2 * halfDepth + 1)
+  for (let x = 4 - halfWidth; x < halfWidth; x += 8) {
+    box(0xb4aa9c, x, 12.7, 0, 0.32, 0.66, 2 * halfDepth)
     for (let z = -25; z < 30; z += 10) box(0xfffefe, x, 12.6, z, 4, 0.45, 1.4)
   }
   // Skylight over the main concourse
@@ -1082,20 +1101,26 @@ function museum(scene) {
       }
     }
   }
+  // Door headers are above the walking surface, so the camera can pass through them.
+  const headers = []
   for (const h of halls) {
     const { x, side: s, paint } = h,
       z = s * h.depth,
       y = elevation(x)
     for (const k of [-1, 1]) box(paint, x + k * 3, y + 2.5, z, 0.36, 5, 1.6)
-    box(paint, x, y + 5, z, 7.5, 1.8, 1.71)
-    sign(h.name, x, y + 5, z - s * 0.88, 6, 1.63, s > 0 ? Math.PI : 0)
+    const header = part(p.g)
+    header.box(paint, x, y + 5, z, 7.5, 1.8, 1.71)
+    sign(h.name, x, y + 5, z - s * 0.88, 6, 1.63, s > 0 ? Math.PI : 0, header.g)
     box(paint, x, y + 0.018, z, 5.8, 0.03, 4)
-    box(milk, x, y + 7, z, 10, 0.35, 3)
+    header.box(milk, x, y + 7, z, 10, 0.35, 3)
+    header.bake()
+    headers.push({ x, y, z, group: header.g })
   }
   for (const s of [-1, 1]) {
     box(brass, 5, 0.012, 9 * s, 47, 0.02, 0.21)
     box(0x138f96, 5, 0.015, 9.32 * s, 47, 0.025, 0.38)
   }
+  p.g.userData.headers = headers
   p.bake()
   return p.g
 }
@@ -1164,15 +1189,19 @@ export function createWorld(canvas, send, sensitivity) {
   for (const i of [-1, 0, 1])
     item.ball(0x53cb46, i * 0.12, 0.53, 0, 0.096, 0.236, 0.116).z = -i * 0.55
   item.bake()
-  const beam = new T.Mesh(
-    new T.CylinderGeometry(0.051, 0.051, 1, 8),
-    new T.MeshBasicMaterial({ color: 0x59ffff }),
+  // Capture the lens position once so turning after a scan cannot bend its path.
+  const origin = new T.Vector3(), impact = new T.Vector3()
+  const pulse = new T.Mesh(
+    new T.RingGeometry(0.87, 1, 48),
+    new T.MeshBasicMaterial({
+      color: 0x78ffff, side: T.DoubleSide, transparent: true, depthWrite: false,
+    }),
   )
-  scene.add(beam)
-  const particles = Array.from({ length: 14 }, (_, i) => {
+  scene.add(pulse)
+  const particles = Array.from({ length: 8 }, (_, i) => {
     const o = new T.Mesh(
-      geom('pop', () => new T.OctahedronGeometry(0.11)),
-      new T.MeshBasicMaterial({ color: [0xffec39, 0x24fff5, 0xff7057][i % 3] }),
+      geom('pop', () => new T.OctahedronGeometry(0.085)),
+      new T.MeshBasicMaterial({ color: i % 2 ? 0xffeb86 : 0x6affea }),
     )
     scene.add(o)
     return o
@@ -1209,13 +1238,71 @@ export function createWorld(canvas, send, sensitivity) {
     lastShot = now
     send('scan', { yaw, pitch })
   }
+  const mouseLocked = () => document.pointerLockElement === canvas
+  let lockFailed = false
+  const canLock = () => !!canvas.requestPointerLock && !lockFailed
+  document.addEventListener('pointerlockerror', () => {
+    lockFailed = true
+  })
+  function releaseMouse() {
+    if (mouseLocked()) document.exitPointerLock()
+  }
+  const sprintInputs = new Set()
+  function sprint(source, pressed) {
+    const wasRunning = sprintInputs.size > 0
+    if (pressed) sprintInputs.add(source)
+    else sprintInputs.delete(source)
+    if (wasRunning !== (sprintInputs.size > 0)) send(wasRunning ? 'walk' : 'run')
+  }
+  function stopHolds() {
+    releasePerform()
+    if (sprintInputs.size) send('walk')
+    sprintInputs.clear()
+  }
+  let performingWith = null
+  function startPerform(source) {
+    const button = document.querySelector('#perform')
+    if (!button || button.disabled || performingWith !== null) return
+    performingWith = source
+    send('perform')
+  }
+  function releasePerform(source = performingWith) {
+    if (performingWith === null || source !== performingWith) return
+    performingWith = null
+    send('release')
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopHolds()
+  })
   function setRound(state) {
+    stopHolds()
+    releaseMouse()
     holding = null
     lastShot = -Infinity
     zoom = false
     if (state?.role === 'hide') {
+      const button = document.querySelector('#perform')
+      button.onpointerdown = (e) => {
+        if (e.button !== 0) return
+        button.setPointerCapture(e.pointerId)
+        startPerform(e.pointerId)
+      }
+      button.onpointerup = button.onpointercancel = button.onlostpointercapture =
+        (e) => releasePerform(e.pointerId)
+      button.oncontextmenu = (e) => e.preventDefault()
       reels ??= createReels(bot)
       reels.attach(document.querySelector('#reels'))
+    }
+    const runButton = document.querySelector('#run')
+    if (runButton) {
+      runButton.onpointerdown = (e) => {
+        if (e.button !== 0) return
+        runButton.setPointerCapture(e.pointerId)
+        sprint(e.pointerId, true)
+      }
+      runButton.onpointerup = runButton.onpointercancel = runButton.onlostpointercapture =
+        (e) => sprint(e.pointerId, false)
+      runButton.oncontextmenu = (e) => e.preventDefault()
     }
     const fireButton = document.querySelector('#fire')
     if (fireButton) {
@@ -1259,6 +1346,7 @@ export function createWorld(canvas, send, sensitivity) {
     wasMoving = false
     keys.clear()
     drag = null
+    lockFailed = false
     stick = [0, 0]
     touchId = null
     burst = null
@@ -1311,9 +1399,14 @@ export function createWorld(canvas, send, sensitivity) {
   function frame(m) {
     if (!active) return
     if (m.beam && m.beam.until !== data?.beam?.until) {
+      const lens = models.get(-1)?.getObjectByName('scanner')
+      if (lens) lens.getWorldPosition(origin)
+      else if (m.hunter) origin.set(X(m.hunter[1]), m.beam.height, Z(m.hunter[2]))
+      impact.set(X(m.beam.x), m.beam.height, Z(m.beam.y))
       burst = m.beam
       burstStart = performance.now()
     }
+    if (m.signal || m.choices?.[0] !== data?.choices?.[0]) releasePerform()
     data = m
     const visible = new Set()
     for (const [id, x, z, act, angle, elapsed = 0, big = false] of m.hunter
@@ -1324,7 +1417,7 @@ export function createWorld(canvas, send, sensitivity) {
         o.started = (performance.now() - elapsed) / 1000
       const ally =
         active.role === 'hide' && id !== active.me && m.allies?.includes(id)
-      o.userData = { x: X(x), z: Z(z), act, angle, big, ally }
+      o.userData = { x: X(x), z: Z(z), act, angle, big, ally, sprintRate: id === -1 ? 15 : 13 }
       if (ally && !o.badge) {
         o.badge = badge.clone()
         o.add(o.badge)
@@ -1367,10 +1460,44 @@ export function createWorld(canvas, send, sensitivity) {
       )[0]
     if (v) send('move', { x: 400 + 20 * v.x, y: 274 + 20 * v.z })
   }
+  document.addEventListener('pointerlockchange', () => {
+    drag = null
+    holding = null
+    lockFailed = false
+    if (!active || document.querySelector('dialog[open]')) releaseMouse()
+  })
+  function turnView(fromYaw, fromPitch, dx, dy, gain) {
+    const find = active.role === 'find'
+    yaw = fromYaw - dx * gain * (zoom ? 0.002 : 0.005)
+    pitch = T.MathUtils.clamp(
+      fromPitch + dy * gain * (find ? (zoom ? 0.0016 : 0.003) : 0.005),
+      find ? (active.indoor ? -0.38 : 0.025) : 0.1,
+      find ? 0.68 : 0.78,
+    )
+  }
+  document.addEventListener('mousemove', (e) => {
+    if (active && mouseLocked())
+      turnView(yaw, pitch, e.movementX, e.movementY, sensitivity.mouse / 100)
+  })
   canvas.oncontextmenu = (e) => e.preventDefault()
   canvas.onpointerdown = (e) => {
     if (active?.role === 'find' && e.button === 2) {
       toggleZoom()
+      return
+    }
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    if (active && e.pointerType === 'mouse' && (canLock() || mouseLocked())) {
+      if (!mouseLocked()) {
+        // Entering mouse look must never spend a scan.
+        canvas.requestPointerLock()?.catch(() => {
+          lockFailed = true
+        })
+      } else if (active.role === 'find') {
+        holding = e.pointerId
+        fire()
+      } else if (active.role === 'hide') {
+        click({ clientX: innerWidth / 2, clientY: innerHeight / 2 })
+      }
       return
     }
     beginDrag(e)
@@ -1412,20 +1539,10 @@ export function createWorld(canvas, send, sensitivity) {
       return
     }
     if (Math.abs(dx) + Math.abs(dy) > 6) drag.moved = true
-    yaw = drag.yaw - dx * gain * (zoom ? 0.002 : 0.005)
-    // Match the detective's touch direction without changing mouse orbit.
-    const orbitY =
-      e.pointerType === 'touch' && active.role === 'hide' ? dy : -dy
-    pitch =
-      active.role === 'find'
-        ? T.MathUtils.clamp(
-            drag.pitch + dy * gain * (zoom ? 0.0016 : 0.003),
-            active.indoor ? -0.38 : 0.025,
-            0.68,
-          )
-        : T.MathUtils.clamp(drag.pitch + orbitY * gain * 0.005, 0.1, 0.78)
+    turnView(drag.yaw, drag.pitch, dx, dy, gain)
   }
   canvas.onpointerup = (e) => {
+    if (holding === e.pointerId) holding = null
     if (drag?.id === e.pointerId) {
       if (!drag.moved && !(active.role === 'find' && e.pointerType === 'touch'))
         click(e)
@@ -1437,7 +1554,15 @@ export function createWorld(canvas, send, sensitivity) {
     if (drag?.id === e.pointerId) drag = null
   }
   canvas.onpointercancel = canvas.onlostpointercapture = cancelDrag
+  // Pointer events only report the last button release when zoom and scan overlap.
+  window.addEventListener('mouseup', (e) => {
+    if (mouseLocked() && e.button === 0) holding = null
+  })
   window.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape') {
+      lockFailed = false
+      releaseMouse()
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return
     if (active && !document.querySelector('dialog[open]')) {
       if (active.role === 'find' && e.code === 'KeyF' && !e.repeat) toggleZoom()
@@ -1447,19 +1572,25 @@ export function createWorld(canvas, send, sensitivity) {
       }
       keys.add(e.code)
       if (!e.repeat && (e.code === 'ShiftLeft' || e.code === 'ShiftRight'))
-        document.querySelector('#run:not([hidden])')?.click()
+        if (document.querySelector('#run:not([hidden])')) sprint(e.code, true)
       if (!e.repeat && e.code === 'KeyR')
         document.querySelector('#bunnyJump:not([hidden])')?.click()
       if (active.choices && models.get(active.me)?.visible && !e.repeat) {
         if (e.code === 'KeyQ') send('calm')
-        if (e.code === 'KeyE') document.querySelector('#perform')?.click()
+        if (e.code === 'KeyE') startPerform('keyboard')
         if (e.key === '1' || e.key === '2')
           document.querySelectorAll('[data-move]')[Number(e.key) - 1]?.click()
       }
     }
   })
-  window.addEventListener('keyup', (e) => keys.delete(e.code))
+  window.addEventListener('keyup', (e) => {
+    keys.delete(e.code)
+    if (sprintInputs.has(e.code)) sprint(e.code, false)
+    if (e.code === 'KeyE') releasePerform('keyboard')
+  })
   window.addEventListener('blur', () => {
+    stopHolds()
+    releaseMouse()
     keys.clear()
     holding = null
     drag = null
@@ -1468,7 +1599,7 @@ export function createWorld(canvas, send, sensitivity) {
     const c = document.querySelector('#radar')?.getContext('2d')
     if (!c) return
     c.clearRect(0, 0, 200, 116)
-    const scale = active.indoor ? 1.87 : 2.85
+    const scale = active.indoor ? Math.min(96 / halfWidth, 54 / halfDepth) : 2.85
     if (active.indoor) {
       c.fillStyle = '#98cce0'
       for (const b of walls)
@@ -1630,6 +1761,17 @@ export function createWorld(canvas, send, sensitivity) {
         pos.z - lookAhead * c,
       )
     }
+    if (active.indoor) {
+      const eye = camera.position
+      for (const { x, y, z, group } of building.userData.headers) {
+        const dz = eye.z - pos.z
+        const u = dz ? T.MathUtils.clamp((z - pos.z) / dz, 0, 1) : 1
+        group.visible = active.role === 'find' ||
+          Math.abs(pos.x + (eye.x - pos.x) * u - x) > 5 ||
+          Math.abs(pos.z + dz * u - z) > 1.6 ||
+          T.MathUtils.lerp(pos.y + 3.3, eye.y, u) < y + 3.9
+      }
+    }
     // Only hide the camera's own avatar. Depth testing handles passing NPCs.
     own.children[1].visible =
       active.role !== 'find' ||
@@ -1646,29 +1788,27 @@ export function createWorld(canvas, send, sensitivity) {
       )
       root.rotation.z = 0.42
     }
-    const age = (performance.now() - burstStart) / 680
-    beam.visible = !!burst && age < 0.55
-    if (beam.visible) beam.material.color.set(burst.hit ? 0x00ffce : 0xffae3b)
-    for (const [i, o] of particles.entries()) {
-      o.visible = !!burst && age < 1
-      if (o.visible)
-        o.position.set(
-          X(burst.x) + Math.cos(i * 2.4) * age * 2,
-          burst.height + age * (i % 5) - age * age * 2,
-          Z(burst.y) + Math.sin(i * 2.4) * age * 2,
-        )
+    const age = performance.now() - burstStart
+    const travel = reducedMotion.matches ? 0 : 170
+    pulse.visible = !!burst && age < travel + 160
+    if (pulse.visible) {
+      const progress = travel ? Math.min(1, age / travel) : 1
+      const fade = Math.max(0, (age - travel) / 160)
+      pulse.position.lerpVectors(origin, impact, progress)
+      pulse.quaternion.copy(camera.quaternion)
+      pulse.scale.setScalar(0.31 + progress * 0.35 + fade * 0.24)
+      pulse.material.opacity = 0.95 * (1 - fade)
+      pulse.material.color.set(burst.hit && progress === 1 ? 0x58ffad : 0x78ffff)
     }
-    if (beam.visible) {
-      const a = model(-1)
-        .getObjectByName('scanner')
-        .getWorldPosition(new T.Vector3())
-      const b = new T.Vector3(X(burst.x), burst.height, Z(burst.y))
-      beam.position.copy(a).lerp(b, 0.5)
-      beam.scale.y = a.distanceTo(b)
-      beam.quaternion.setFromUnitVectors(
-        new T.Vector3(0, 1, 0),
-        b.sub(a).normalize(),
-      )
+    const spark = (age - travel) / 340
+    for (const [i, o] of particles.entries()) {
+      o.visible = !!burst?.hit && !reducedMotion.matches && spark >= 0 && spark < 1
+      if (!o.visible) continue
+      const angle = i * Math.PI / 4
+      const radius = 0.46 + 0.72 * spark
+      o.position.set(Math.cos(angle) * radius, Math.sin(angle) * radius, 0)
+        .applyQuaternion(camera.quaternion).add(impact)
+      o.scale.setScalar(1 - spark)
     }
     mini(pos)
   }
@@ -1727,8 +1867,8 @@ export function createWorld(canvas, send, sensitivity) {
     const hand = buddy.children[4]
     hand.rotation.z += wave * (2.13 + 0.21 * Math.sin(t * 8))
     hand.rotation.y *= 1 - wave
-    hand.children[0].rotation.x += wave * 0.54
-    root.visible = beam.visible = false
+    hand.children[0].children[0].children[0].rotation.x += wave * 0.54
+    root.visible = pulse.visible = false
     for (const o of particles) o.visible = false
   }
   let lastWidth, lastHeight
@@ -1779,5 +1919,10 @@ export function createWorld(canvas, send, sensitivity) {
       reels.draw(ms / 1000)
   }
   requestAnimationFrame(loop)
-  return { setRound, frame, spinReels: (pair, time) => reels.spin(pair, time) }
+  return {
+    setRound,
+    frame,
+    canLock,
+    spinReels: (pair, time) => reels.spin(pair, time),
+  }
 }

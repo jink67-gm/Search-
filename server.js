@@ -1,4 +1,4 @@
-import { fullyOccluded, clearance, inside } from './public/museum.js'
+import { fullyOccluded, clearance, inside, halfWidth, halfDepth } from './public/museum.js'
 import {
   constrain,
   scan,
@@ -141,16 +141,19 @@ function leave(p, kicked = false) {
       if (p.actor.caught) r.found--
       if (!r.total || r.found === r.total)
         return finish(r, '남은 숨은 친구가 없어요')
-    } else if (p.actor) p.actor.auto = true
+    } else if (p.actor) {
+      stopInputs(p, Date.now())
+      p.actor.auto = true
+    }
   }
   sync(r)
 }
-function freeSpot() {
+function freeSpot(occupied = []) {
   for (;;) {
-    const x = randomInt(-580, 1381),
-      y = randomInt(-270, 819)
+    const x = 400 + randomInt(-halfWidth * 20 + 60, halfWidth * 20 - 59),
+      y = 274 + randomInt(-halfDepth * 20 + 60, halfDepth * 20 - 59)
     const p = inside({ x, y }, 31)
-    if (p.x === x && p.y === y) return p
+    if (p.x === x && p.y === y && occupied.every((o) => Math.hypot(x - o.x, y - o.y) >= 90)) return p
   }
 }
 function target(a) {
@@ -187,6 +190,21 @@ function carrot(a) {
   const goal = constrain({ x, y }, 25)
   return [goal.x, goal.y]
 }
+// Keep the deadline clock for carrots and calm. While held, pause filling
+// and drain 20 percentage points per second, with no credit below zero.
+function drain(a, now) {
+  if (!a.perform) return
+  const elapsed = Math.max(0, now - a.drainAt)
+  const filled = Math.max(0, a.period + a.drainAt - a.clue)
+  a.clue += elapsed + Math.min(filled, elapsed * a.period / 5000)
+  a.drainAt = now
+}
+function stopPerform(a, now) {
+  if (!a?.perform) return
+  drain(a, now)
+  a.perform = false
+  a.until = now
+}
 function deal(a) {
   // Draw without replacement so every gesture gets a turn.
   a.deck ??= []
@@ -203,7 +221,6 @@ function deal(a) {
   a.choices = next
   a.chosen = a.choices[0]
   a.locked = false
-  a.perform = false
 }
 function start(r) {
   if (r.phase !== 'lobby') return
@@ -252,7 +269,8 @@ function start(r) {
       ? null
       : Date.now() + (r.duration ?? (r.indoor ? 240 : seconds)) * 1000,
   })
-  const count = Math.max(r.indoor ? 38 : 24, hidden.length + 15)
+  const count = r.indoor ? Math.max(28, hidden.length + 10) : 24
+  const occupied = r.hunter ? [r.hunter] : []
   const spots = Array.from({ length: count }, (_, i) => i)
   const cols = Math.ceil(Math.sqrt(count * 1.6))
   r.actors = spots.map((id) => {
@@ -265,13 +283,8 @@ function start(r) {
       auto: true,
     }
     if (r.indoor) {
-      Object.assign(
-        a,
-        id < 8
-          ? { x: [120, 220, 310, 480, 580, 720, 880, 975][id], y: 200 }
-          : freeSpot(),
-        { indoor: true },
-      )
+      Object.assign(a, freeSpot(occupied), { indoor: true })
+      occupied.push(a)
     }
     constrain(a)
     target(a)
@@ -319,6 +332,7 @@ function signal(r, alive, now) {
   r.signalEnd = now + 5000
   r.nextSignal = now + 42000
   for (const a of alive) {
+    stopPerform(a, now)
     a.jumped = false
     a.jumpAt = a.auto ? now + 800 : 0
     if (a.special) a.clue = Math.max(a.clue, now) + 5000
@@ -329,6 +343,20 @@ function gauge(a, clock) {
   const filled = a.period - (a.clue - clock)
   return Math.max(0, Math.min(100, Math.floor((filled * 100) / a.period)))
 }
+// Only the server measures sprint time. Recovery starts as soon as movement slows.
+function updateStamina(a, now) {
+  const dt = Math.max(0, now - (a.staminaAt ?? now))
+  a.staminaAt = now
+  const delta = a.gait === 'run' ? -dt / 50 : dt / 80
+  a.stamina = Math.max(0, Math.min(100, (a.stamina ?? 100) + delta))
+  if (!a.stamina) a.exhausted = true
+  if (a.stamina >= 25) a.exhausted = false
+}
+function stopInputs(p, now) {
+  stopPerform(p.actor, now)
+  const body = p === p.room?.detective ? p.room.hunter : p.actor
+  if (body) body.sprint = false
+}
 function tick(r, now) {
   if (r.end !== null && now >= r.end) return finish(r, '시간이 다 됐어요!')
   const alive = r.actors.filter((a) => !a.caught)
@@ -336,6 +364,7 @@ function tick(r, now) {
     r.secondHalf = true
     for (const a of alive) {
       if (!a.special) continue
+      stopPerform(a, now)
       deal(a)
       // Allow time to see both cards even if the gauge is nearly full.
       a.chooseUntil = now + 5000
@@ -368,8 +397,10 @@ function tick(r, now) {
           break
         }
       }
-    const running = a.runUntil > now
+    if (!a.auto) updateStamina(a, now)
+    const running = a.sprint && !a.exhausted
     const step = a === r.hunter ? (running ? 12 : 8) : running ? 9 : 5
+    drain(a, now)
     const dancing = a.action === 'breakdance' && a.until > now
     a.walk = !dancing && dist > step / 2
     a.gait = a.walk ? (running ? 'run' : 'walk') : ''
@@ -390,15 +421,14 @@ function tick(r, now) {
     }
     if (
       a.special &&
-      (a.perform || now >= a.clue) &&
+      now >= a.clue &&
       !(a.until > now) &&
       !a.jumpAt &&
       now >= r.signalEnd &&
       (a.locked || !(a.chooseUntil > now))
     ) {
       if (r.freePractice) a.calm = 1
-      gesture(a, a.auto ? pick(motions) : a.chosen, now, !a.perform)
-      a.perform = false
+      gesture(a, a.auto ? pick(motions) : a.chosen, now, true)
       a.locked = true
       a.period = randomInt(11500, 16500)
       a.clue = now + a.period
@@ -444,6 +474,7 @@ function tick(r, now) {
       choices: a?.choices,
       chosen: a?.chosen,
       locked: a?.locked,
+      performing: a ? !!a.perform : undefined,
       secondHalf: a ? r.secondHalf : undefined,
       charge: a ? gauge(a, Math.max(now, r.signalEnd)) : 0,
       points: Math.max(0, r.found * 100 - r.miss * 10),
@@ -454,8 +485,9 @@ function tick(r, now) {
         a && !a.caught && team.length > 1
           ? team.filter((id) => id !== a.id)
           : undefined,
-      running: self?.runUntil > now,
-      runWait: Math.max(0, Math.ceil(((self?.runReady ?? 0) - now) / 1000)),
+      running: self?.gait === 'run',
+      stamina: self && Math.floor(self.stamina),
+      exhausted: !!self?.exhausted,
       signal: Math.max(0, Math.ceil((r.signalEnd - now) / 1000)),
       jumped: !!a?.jumped,
       rapid: finale(r, now),
@@ -531,6 +563,7 @@ function handle(ws, m, ip) {
         r.players.push(user)
       } else return fail('입장할 수 없는 방이에요.')
     }
+    stopInputs(user, now)
     ws.user = user
     Object.assign(user, {
       ws,
@@ -630,10 +663,8 @@ function handle(ws, m, ip) {
   }
   const a = p === r.detective ? r.hunter : p.actor
   if (!a || a.caught) return
-  if (m.cmd === 'run' && now >= (a.runReady ?? 0)) {
-    a.runUntil = now + 3000
-    a.runReady = now + 10000
-  }
+  if (m.cmd === 'run') a.sprint = true
+  if (m.cmd === 'walk') a.sprint = false
   if (m.cmd === 'bunnyJump' && a.special && now < r.signalEnd && !a.jumped) {
     a.jumped = true
     a.jumpAt = now
@@ -643,6 +674,7 @@ function handle(ws, m, ip) {
     a.ty = a.y
   }
   if (m.cmd === 'reroll' && r.freePractice && now >= (a.nextRoll ?? 0)) {
+    stopPerform(a, now)
     a.nextRoll = now + 900
     deal(a)
   }
@@ -650,6 +682,7 @@ function handle(ws, m, ip) {
     a.chosen = m.move
     a.locked = true
   }
+  if (m.cmd === 'release') stopPerform(a, now)
   if (
     m.cmd === 'perform' &&
     (a.locked || !r.secondHalf) &&
@@ -657,10 +690,15 @@ function handle(ws, m, ip) {
     !a.jumpAt &&
     now >= r.signalEnd &&
     !(a.until > now) &&
-    now < a.clue &&
-    (r.freePractice || now >= a.clue - a.period * 0.5)
-  )
+    now < a.clue
+  ) {
     a.perform = true
+    a.locked = true
+    a.drainAt = now
+    gesture(a, a.chosen, now)
+    a.until = Infinity
+    if (r.freePractice) a.calm = 1
+  }
   if (m.cmd === 'move' && Number.isFinite(m.x) && Number.isFinite(m.y)) {
     if (a.indoor) {
       const dest = inside({ x: m.x, y: m.y })
@@ -723,6 +761,7 @@ export function serve(port = 3000) {
     ws.on('close', () => {
       if (ws.user?.ws === ws) {
         ws.user.offline = Date.now()
+        stopInputs(ws.user, ws.user.offline)
         ws.user.ws = null
         if (ws.user.room) sync(ws.user.room)
       }

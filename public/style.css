@@ -1009,15 +1009,36 @@ dialog {
   width: 21px;
   fill: #137392;
 }
-#run:disabled,
-#bunnyJump:disabled {
-  opacity: 1;
-  background: #c8d2dc;
-  box-shadow: none;
-}
-#run.running,
-#bunnyJump:disabled {
+#run.running {
   background: #63ffdd;
+}
+#run {
+  user-select: none;
+  -webkit-touch-callout: none;
+  padding-bottom: 17px;
+}
+#stamina {
+  position: absolute;
+  left: 15%;
+  bottom: 8px;
+  width: 70%;
+  height: 6px;
+  appearance: none;
+  border: none;
+  background: #adc6d5;
+  border-radius: 8px;
+  overflow: hidden;
+}
+#stamina::-webkit-meter-bar {
+  border: none;
+  background: #adc6d5;
+  height: 6px;
+}
+#stamina::-webkit-meter-optimum-value {
+  background: #08769b;
+}
+#run.tired #stamina::-webkit-meter-optimum-value {
+  background: #e77b16;
 }
 #bunnyJump {
   top: max(13vh, 78px);
@@ -1068,3 +1089,17 @@ dialog {
     padding: 7px 14px 11px;
   }
 }
+#arena.aimWalk::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 0 1.5px #102e4bb3;
+  pointer-events: none;
+}
+#perform { touch-action: none; user-select: none; -webkit-touch-callout: none; }
