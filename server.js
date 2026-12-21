@@ -52,8 +52,10 @@ const families = [
   ['tornado', 'spin', 'breakdance'],
   ['wave', 'cheer', 'windmill', 'flap'],
   ['march', 'ski', 'penguin', 'sneak'],
-  ['plane', 'balance'],
-  ['ufo', 'magnet'],
+  ['plane', 'balance', 'shoe'],
+  ['peek', 'ears'],
+  ['sneeze', 'sleep'],
+  ['glitch', 'jelly'],
 ]
 const family = (move) => families.find((group) => group.includes(move)) ?? move
 const seconds = 150

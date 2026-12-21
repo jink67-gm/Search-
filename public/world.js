@@ -317,123 +317,6 @@ const danceRotation = new T.Quaternion().setFromEuler(
   new T.Euler(0.2, 0, Math.PI - 0.06, 'XZY'),
 )
 const elbowRotation = new T.Quaternion()
-// Each prop is a single shared mesh. Only robots performing the gag need a copy.
-const propTemplates = new Map()
-function makeProp(move) {
-  const { box, ball, cyl, bake } = part(new T.Group())
-  const orange = 0xff7623,
-    mint = 0x53ffd9
-  switch (move) {
-    case 'duck':
-      for (let i = 0; i < 16; i++) {
-        const a = (i * Math.PI) / 8
-        ball(
-          0xffdf32,
-          Math.sin(a) * 0.86,
-          0,
-          Math.cos(a) * 0.86,
-          0.35,
-          0.29,
-          0.35,
-        )
-      }
-      ball(gold, 0, 0.37, 1, 0.4)
-      ball(orange, 0, 0.31, 1.36, 0.29, 0.11, 0.23)
-      for (const s of [-1, 1]) {
-        ball(dark, s * 0.19, 0.45, 1.32, 0.052)
-        ball(gold, s, 0, 0, 0.35, 0.18, 0.53)
-      }
-      break
-    case 'pizza':
-      cyl(0xcb6126, 0, 0, 0, 1.24, 0.17, 1, 32)
-      cyl(0xffcf46, 0, 0.11, 0, 1.11, 0.08, 1, 32)
-      for (let i = 0; i < 8; i++) {
-        const a = (i * Math.PI) / 4
-        cyl(red, 0.77 * Math.sin(a), 0.16, 0.77 * Math.cos(a), 0.18, 0.04)
-        box(
-          0x21974e,
-          0.39 * Math.cos(a),
-          0.16,
-          0.39 * Math.sin(a),
-          0.18,
-          0.04,
-          0.09,
-        ).y = a
-      }
-      break
-    case 'parcel':
-      box(0xdf924b, 0, 0.82, 0, 1.94, 1.64, 1.65, 0.09)
-      for (const s of [-1, 1]) {
-        box(0xffcc81, s * 0.58, 0.83, 0, 0.17, 1.68, 1.69)
-        box(0xfdb96c, s * 1.12, 1.67, 0, 0.62, 0.06, 1.64).z = s * 0.24
-        box(cream, 0, 0.82, s * 0.84, 0.83, 0.52, 0.035)
-        for (const x of [-0.23, 0, 0.16, 0.27])
-          box(dark, x, 0.82, s * 0.87, 0.06, 0.29, 0.03)
-      }
-      break
-    case 'ufo':
-      ball(0x8f60f8, 0, 0, 0, 1.04, 0.23, 1.04)
-      ball(mint, 0, 0.13, 0, 0.56, 0.44, 0.56)
-      for (let i = 0; i < 10; i++) {
-        const a = (i * Math.PI) / 5
-        ball(
-          i % 2 ? gold : cream,
-          Math.cos(a) * 0.94,
-          0,
-          Math.sin(a) * 0.94,
-          0.105,
-        )
-        ball(
-          mint,
-          Math.cos(a) * 0.65,
-          -0.32 - (i % 3) * 0.22,
-          Math.sin(a) * 0.65,
-          0.055,
-        )
-      }
-      break
-    case 'snail':
-      ball(0xe4743e, 0, 0, 0, 0.74, 0.9, 0.92)
-      for (const s of [-1, 1])
-        for (let i = 0; i < 24; i++) {
-          const a = i * 0.43,
-            r = 0.08 + i * 0.027
-          ball(
-            0xffd35b,
-            s * 0.74 * Math.sqrt(1 - r * r),
-            r * Math.sin(a),
-            r * Math.cos(a),
-            0.106,
-          )
-        }
-      break
-    case 'magnet':
-      for (const s of [-1, 1]) {
-        box(red, 0.65 * s, -0.3, 0, 0.43, 1.2, 0.53, 0.07)
-        box(0x99dafe, 0.65 * s, -1, 0, 0.44, 0.36, 0.54, 0.05)
-      }
-      box(red, 0, 0.22, 0, 1.72, 0.45, 0.53, 0.12)
-      break
-  }
-  return bake()
-}
-function propFor(model, move, ease) {
-  if (model.prop && model.prop.name !== move) {
-    model.remove(model.prop)
-    model.prop = null
-  }
-  if (!['duck', 'pizza', 'parcel', 'ufo', 'snail', 'magnet'].includes(move))
-    return
-  if (!model.prop) {
-    if (!propTemplates.has(move)) propTemplates.set(move, makeProp(move))
-    model.prop = propTemplates.get(move).clone()
-    model.prop.name = move
-    model.add(model.prop)
-  }
-  model.prop.scale.setScalar(Math.max(0.001, ease))
-  return model.prop
-}
-
 function pose(model, t, move, hero = false, elapsed = 0, big = false) {
   const running = move === 'run'
   const walking = running || move === 'walk'
@@ -486,46 +369,29 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
     move === 'breakdance'
       ? T.MathUtils.smoothstep(Math.min(progress, 1 - progress), 0, 0.24)
       : 0
-  const prop = propFor(model, move, ease)
-  const bob = Math.sin(beat * 3)
+  // Keep these small comic beats grounded even when the gauge fills.
+  const grounded = ['sneeze', 'peek', 'shoe', 'glitch'].includes(move)
+  const strength = big ? 1.25 : 1
+  const snap = Math.sin(Math.PI * T.MathUtils.smoothstep(progress, 0.38, 0.8)) ** 2
+  const glance = Math.tanh(2 * Math.sin(beat)) * ease
+  const tick = Math.tanh(5 * sway) * ease
   switch (move) {
-    case 'duck':
-      body.position.y = (0.13 + 0.1 * sway) * ease
-      body.rotation.z = 0.2 * sway * ease
-      prop.position.set(0, 0.7 + body.position.y, 0)
-      prop.rotation.z = body.rotation.z
+    case 'sneeze':
+      body.rotation.x = strength * (0.37 * snap - 0.11 * jump * ease)
+      body.position.z = -0.66 * Math.sin(body.rotation.x)
       break
-    case 'pizza':
-      prop.position.set(0.5 * sway, 2.84 + 0.45 * jump, 0)
-      prop.rotation.set(0.24 + 0.25 * bob, beat * 4, -0.28 * sway)
-      body.position.x = 0.37 * sway * ease
-      body.rotation.x = -0.28 * ease
+    case 'peek':
+      body.rotation.z = -0.19 * glance * strength
+      body.rotation.y = 0.46 * glance
+      body.position.x = 0.66 * Math.sin(body.rotation.z)
       break
-    case 'parcel':
-      prop.position.set(0, 0, 0)
-      prop.rotation.y = 0.17 * flutter
-      body.scale.y = 1 - ease * (0.45 + 0.22 * Math.cos(beat * 2))
-      body.rotation.y = 0.72 * bob * ease
+    case 'shoe':
+      body.rotation.x = 0.21 * ease
+      body.rotation.z = 0.08 * ease
+      body.position.z = -0.14 * ease
       break
-    case 'ufo':
-      prop.position.set(0, 3.2 + 0.18 * sway, 0)
-      prop.rotation.y = beat * 3
-      body.position.y = lift * 1.3
-      body.scale.setScalar(1 - 0.52 * lift)
-      body.rotation.y = beat * 2
-      break
-    case 'snail':
-      body.rotation.x = 1.18 * ease
-      body.position.z = -1.32 * ease + 0.19 * sway * ease
-      body.position.y = 0.16 * ease
-      prop.position.set(0, 1.53 + 0.11 * sway, -0.39)
-      prop.rotation.x = 0.25 * sway
-      break
-    case 'magnet':
-      prop.position.set(0, 3.35, 0)
-      body.rotation.z = 0.52 * sway * ease
-      body.position.x = 2.15 * Math.sin(body.rotation.z)
-      body.position.y = ease * 0.31 + 2.15 * (1 - Math.cos(body.rotation.z))
+    case 'glitch':
+      body.rotation.y = 0.23 * tick * strength
       break
     case 'bunnyJump':
       body.position.y += 0.84 * jump
@@ -619,11 +485,10 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
       body.rotation.x = (0.08 + 0.42 * Math.sin(beat) ** 4) * ease
       break
   }
-  if (big) {
+  if (big && !grounded) {
     body.rotation.z += 0.22 * sway * ease
     if (move !== 'breakdance')
       body.position.y += 0.47 * (move === 'bunnyJump' ? jump : bounce)
-    if (prop) prop.position.y += 0.47 * bounce
   }
   for (let i = 0; i < 2; i++) {
     const s = i ? 1 : -1,
@@ -669,34 +534,29 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
     shin.rotation.x = 0
     let spread
     switch (move) {
-      case 'duck':
-        spread = 1.23 + s * 0.59 * flutter
-        leg.rotation.x = -(1.16 + s * 0.42 * flutter) * ease
-        leg.rotation.z = s * 0.55 * ease
+      case 'sneeze':
+        ear.rotation.x = 0.83 * snap - 0.25 * jump * ease
+        leg.rotation.x = -body.rotation.x
+        arm.rotation.x = -(0.36 * ease + 0.83 * snap)
+        spread = 0.34 - 0.55 * snap
         break
-      case 'pizza':
-        spread = 2.68 + s * 0.25 * sway
-        ear.rotation.z = -s * 1.33 * ease
-        leg.rotation.x = s * bob * 0.68 * ease
+      case 'peek':
+        leg.rotation.z = -body.rotation.z
+        ear.rotation.z -= 0.48 * glance
+        spread = 0.5 - s * 0.31 * glance
         break
-      case 'parcel':
-        spread = 0.04
-        ear.rotation.z = s * 0.32 * flutter * ease
+      case 'shoe':
+        leg.rotation.x = -body.rotation.x
+        if (s === 1) {
+          leg.rotation.x -= (0.28 + 0.38 * jump) * ease * strength
+          shin.rotation.x = 0.24 * ease
+        }
+        arm.rotation.x = s * 0.42 * ease
+        spread = 0.44 + 0.24 * jump
         break
-      case 'ufo':
-        spread = 1.4 + 0.46 * flutter
-        leg.rotation.z = s * (0.49 + 0.27 * bob) * ease
-        break
-      case 'snail':
-        spread = 0.87
-        arm.rotation.x = (-0.42 + s * 0.46 * flutter) * ease
-        leg.rotation.x = 0.38 * ease
-        ear.rotation.x = -0.6 * ease
-        break
-      case 'magnet':
-        spread = 3.01
-        leg.rotation.z = s * (0.72 + 0.29 * bob) * ease
-        ear.rotation.z = -s * 1.42 * ease
+      case 'glitch':
+        arm.rotation.x = -(0.78 * ease + s * 0.66 * tick) * strength
+        ear.rotation.x = s * 0.42 * tick
         break
       case 'run': {
         const stride = s * Math.sin(phase)
