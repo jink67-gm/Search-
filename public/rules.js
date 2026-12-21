@@ -18,7 +18,17 @@ export const motionDurationMs = 2250
 export const bunnyJumpMs = 1000
 export const bigMotionMs = 3600
 export const rapidIntervalMs = 250
+const props = {
+  duck: '오리 튜브 허우적',
+  pizza: '피자 배달 대참사',
+  parcel: '택배 왔어요',
+  ufo: '우주선에 끌려가요',
+  snail: '초고속 달팽이',
+  magnet: '자석에 대롱대롱',
+}
+export const propMotions = Object.keys(props)
 export const moves = {
+  ...props,
   sneeze: '에취!',
   peek: '눈치 살피기',
   shoe: '신발에 돌멩이',
@@ -45,6 +55,8 @@ export const moves = {
   ski: '쌩쌩 스키',
   sleep: '꾸벅꾸벅 졸기',
 }
+export const regularMotions = Object.keys(moves).filter((m) => !propMotions.includes(m))
+
 export function constrain(a, pad = 18) {
   if (a.indoor) return inside(a, pad)
   a.x = Math.min(1058, Math.max(-258, a.x))

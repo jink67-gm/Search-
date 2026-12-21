@@ -4,7 +4,8 @@ import {
   constrain,
   scan,
   separate,
-  moves,
+  regularMotions as motions,
+  propMotions,
   motionDurationMs,
   bunnyJumpMs,
   bigMotionMs,
@@ -46,7 +47,6 @@ for (const [url, path] of Object.entries({
 const rooms = new Map(),
   attempts = new Map()
 const pick = (a) => a[randomInt(a.length)]
-const motions = Object.keys(moves)
 const families = [
   ['hop', 'frog', 'rocket', 'star'],
   ['tornado', 'spin', 'breakdance'],
@@ -225,11 +225,12 @@ function stopPerform(a, now) {
   a.perform = false
   a.until = now
 }
-function deal(a) {
+export function deal(a, midpoint = false, roll = randomInt) {
+  const bonus = midpoint && roll(5) === 0
   // Draw without replacement so every gesture gets a turn.
   a.deck ??= []
   const next = []
-  while (next.length < 2) {
+  while (next.length < (bonus ? 1 : 2)) {
     if (!a.deck.length) a.deck = [...motions]
     let available = a.deck.filter(
       (m) => !a.choices?.includes(m) && !next.includes(m),
@@ -245,6 +246,8 @@ function deal(a) {
     if (a.deck.includes(move)) a.deck.splice(a.deck.indexOf(move), 1)
     next.push(move)
   }
+  // Leave the default card ordinary, even when the player times out.
+  if (bonus) next.push(pick(propMotions))
   a.choices = next
   a.chosen = a.choices[0]
   a.locked = false
@@ -408,7 +411,7 @@ function tick(r, now) {
     for (const a of alive) {
       if (!a.special) continue
       stopPerform(a, now)
-      deal(a)
+      deal(a, true)
       // Allow time to see both cards even if the gauge is nearly full.
       a.chooseUntil = now + 5000
     }

@@ -1,10 +1,10 @@
-import { scan, separate, constrain } from './public/rules.js'
+import { propMotions, regularMotions, scan, separate, constrain } from './public/rules.js'
 import { randomInt } from 'node:crypto'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { WebSocket } from 'ws'
-import { serve } from './server.js'
+import { serve, deal } from './server.js'
 process.env.TEACHER_PIN = String(randomInt(1000, 10000))
 
 async function setup(t) {
@@ -765,4 +765,23 @@ test('two detectives have independent views, inputs and scan timers', async (t) 
   assert.equal(after.hunter[0], -2)
   host.send('stop')
   await host.next('room', (m) => m.phase === 'end')
+})
+
+test('only a midpoint draw can offer a prop, always as an optional second card', () => {
+  assert.equal(propMotions.length, 6)
+  for (let n = 0; n < 5; n++) {
+    const actor = {}
+    const roll = (limit) => {
+      assert.equal(limit, 5)
+      return n
+    }
+    deal(actor, false, roll)
+    const first = actor.choices
+    assert.ok(first.every((m) => regularMotions.includes(m)))
+    deal(actor, true, roll)
+    assert.equal(new Set([...first, ...actor.choices]).size, 4)
+    assert.equal(actor.chosen, actor.choices[0])
+    assert.ok(regularMotions.includes(actor.chosen))
+    assert.equal(propMotions.includes(actor.choices[1]), n === 0)
+  }
 })
