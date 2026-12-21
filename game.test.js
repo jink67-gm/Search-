@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { WebSocket } from 'ws'
-import { serve, deal } from './server.js'
+import { serve, deal, handle } from './server.js'
 process.env.TEACHER_PIN = String(randomInt(1000, 10000))
 
 async function setup(t) {
@@ -784,4 +784,34 @@ test('only a midpoint draw can offer a prop, always as an optional second card',
     assert.ok(regularMotions.includes(actor.chosen))
     assert.equal(propMotions.includes(actor.choices[1]), n === 0)
   }
+})
+
+test('infection switches teams and enforces the delay even during rapid scans', () => {
+  const now = Date.now()
+  const host = { name: '가', hunter: { id: -1, x: 376, y: 439, lastScan: 0 } }
+  const actor = { id: 3, name: '나', special: true, x: 400, y: 360, collected: 0 }
+  const other = { ...actor, id: 4, name: '다', x: 50 }
+  const player = { name: actor.name, actor }
+  const room = {
+    host, players: [player, { name: other.name, actor: other }],
+    actors: [actor, other], detectives: [host], mode: 'infection',
+    started: now - 50000, end: now + 10000, phase: 'play', total: 2, found: 0, miss: 0,
+  }
+  host.room = player.room = room
+  const shot = { cmd: 'scan', yaw: 0, pitch: 0.2 }
+  handle({ user: host }, shot)
+  assert.equal(room.found, 1)
+  assert.equal(player.actor, undefined)
+  assert.equal(room.detectives[1], player)
+  assert.ok(player.hunter.readyAt >= now + 5000)
+  handle({ user: player }, shot)
+  handle({ user: player }, { cmd: 'move', x: 40, y: 50 })
+  assert.equal(player.hunter.lastScan, 0)
+  assert.equal(player.hunter.tx, actor.x)
+  player.hunter.readyAt = 0
+  handle({ user: player }, shot)
+  assert.ok(player.hunter.lastScan >= now)
+  room.end = now - 1
+  handle({ user: player }, shot)
+  assert.deepEqual(room.result.champions, ['다'])
 })

@@ -100,6 +100,7 @@ function sync(r) {
       selected: p === r.host ? r.selected : undefined,
       names: r.players.map((q) => q.name),
       hunterCount: r.hunterCount,
+      mode: r.mode,
       role: p.hunter
         ? 'find'
         : p === r.host && !r.solo && !r.teacherPlays
@@ -115,8 +116,12 @@ function sync(r) {
 }
 function finish(r, reason) {
   r.phase = 'end'
+  const survivors = r.actors.filter((a) => a.special && !a.caught && !a.auto)
   r.result = {
     reason,
+    champions: r.mode === 'infection' && reason.includes('시간')
+      ? survivors.map((a) => a.name)
+      : [],
     found: r.found,
     total: r.total,
     miss: r.miss,
@@ -369,6 +374,7 @@ function finale(r, now) {
 function scanDelay(r, h, now) {
   return Math.max(
     0,
+    (h.readyAt ?? 0) - now,
     (finale(r, now) ? h.lastScan + rapidIntervalMs : h.next) - now,
   )
 }
@@ -548,9 +554,10 @@ function tick(r, now) {
       exhausted: !!self?.exhausted,
       signal: Math.max(0, Math.ceil((r.signalEnd - now) / 1000)),
       jumped: !!a?.jumped,
-      rapid: finale(r, now),
+      joining: p.hunter?.readyAt > now ? Math.ceil((p.hunter.readyAt - now) / 1000) : 0,
+      rapid: finale(r, now) && !(p.hunter?.readyAt > now),
       cooldown:
-        !p.hunter || finale(r, now)
+        !p.hunter || (finale(r, now) && !(p.hunter.readyAt > now))
           ? 0
           : Math.ceil(scanDelay(r, p.hunter, now) / 1000),
       clue: a ? Math.ceil((a.clue - now) / 1000) : null,
@@ -560,7 +567,7 @@ function tick(r, now) {
     })
   }
 }
-function handle(ws, m, ip) {
+export function handle(ws, m, ip) {
   const p = ws.user,
     now = Date.now()
   const fail = (text) => send({ ws }, { type: 'error', text })
@@ -594,6 +601,7 @@ function handle(ws, m, ip) {
         locked: false,
         selected: null,
         hunterCount: 1,
+        mode: 'classic',
         solo,
         freePractice: solo && m.role === 'hide',
         indoor: !solo || m.map === 'museum' || m.map === 'station',
@@ -666,10 +674,11 @@ function handle(ws, m, ip) {
           Number.isInteger(value) &&
           value >= Math.max(2, r.players.length) &&
           value <= 30) ||
+        (key === 'mode' && ['classic', 'infection'].includes(value)) ||
         (key === 'hunterCount' &&
           Number.isInteger(value) &&
           value >= 1 &&
-          value <= 5) ||
+          value <= (r.mode === 'infection' ? 2 : 5)) ||
         (key === 'teacherPlays' && typeof value === 'boolean') ||
         (key === 'map' && ['station', 'museum', 'tutorial'].includes(value)) ||
         (key === 'indoor' && typeof value === 'boolean') ||
@@ -681,6 +690,7 @@ function handle(ws, m, ip) {
         r.station = value === 'station'
         r.indoor = key === 'map' ? value !== 'tutorial' : value
       } else r[key] = value
+      if (r.mode === 'infection') r.hunterCount = Math.min(2, r.hunterCount)
       if (!r.teacherPlays && r.selected === r.host.id) r.selected = null
       return sync(r)
     }
@@ -703,6 +713,7 @@ function handle(ws, m, ip) {
   }
   if (r.phase !== 'play') return
   if (r.end !== null && now >= r.end) return finish(r, '시간이 다 됐어요!')
+  if (p.hunter?.readyAt > now) return
   if (m.cmd === 'scan' && p.hunter && !scanDelay(r, p.hunter, now)) {
     if (
       !Number.isFinite(m.yaw) ||
@@ -735,7 +746,22 @@ function handle(ws, m, ip) {
       r.found++
       p.hunter.next = now + 500
       notice(p, '찾았다! ' + a.name)
-      if (r.found === r.total) finish(r, '모두 찾았어요!')
+      if (r.found === r.total) {
+        finish(r, r.mode === 'infection' ? '모두 감염됐어요!' : '모두 찾았어요!')
+      } else if (r.mode === 'infection') {
+        const player = group(r).find((q) => q.actor === a)
+        if (!player) return
+        // Keep the caught actor for scoring, but never reuse its team or inputs.
+        const { x, y, angle = 0 } = a
+        player.hunter = {
+          id: -6 - a.id, x, y, tx: x, ty: y, angle,
+          indoor: r.indoor, station: r.station,
+          readyAt: now + 5000, next: now + 5000, lastScan: 0,
+        }
+        delete player.actor
+        r.detectives.push(player)
+        sync(r)
+      }
     } else {
       r.miss++
       p.hunter.next = now + 5000
