@@ -1,7 +1,7 @@
 import { speedFactor, fieldWidth, fieldDepth } from './public/station.js'
 import { fullyOccluded, clearance, inside, halfWidth, halfDepth } from './public/museum.js'
 import {
-  constrain,
+  constrain, moveBody, rescueHoldMs,
   scan,
   separate,
   regularMotions as motions,
@@ -450,7 +450,7 @@ export function rescueTick(r, now) {
       a.pad = pad
       a.since = now
     }
-    if (pad && now - a.since >= 2000) helper ??= a
+    if (pad && now - a.since >= rescueHoldMs) helper ??= a
   }
   if (!helper) return
   const friend = waiting[0]
@@ -521,8 +521,7 @@ export function tick(r, now) {
     a.walk = !dancing && dist > speed / 2
     a.gait = a.walk ? (running ? 'run' : 'walk') : ''
     if (a.walk) {
-      a.x += (dx / dist) * step
-      a.y += (dy / dist) * step
+      moveBody(a, (dx / dist) * step, (dy / dist) * step)
       a.angle = Math.atan2(dx, dy)
       constrain(a)
     }
@@ -597,7 +596,7 @@ export function tick(r, now) {
     const beam = p.hunter ? p.hunter.beam : r.beam
     send(p, {
       type: 'frame',
-      rescueProgress: a?.pad ? Math.floor((now - a.since) / 20) : undefined,
+      rescueProgress: a?.pad ? Math.floor((now - a.since) * 100 / rescueHoldMs) : undefined,
       safe: a?.safeUntil > now ? Math.ceil((a.safeUntil - now) / 1000) : undefined,
       ghost: a?.caught ? subjects : undefined,
       actors: a ? actors : view(focus),
@@ -935,6 +934,7 @@ export function serve(port = 3000) {
     res.writeHead(200, {
       'Content-Type': mime[file.split('.').pop()],
       'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-cache',
     })
     res.end(assets.get(file))
   })

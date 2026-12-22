@@ -18,14 +18,11 @@ export const zones = [
 export const pads = [[160, -86], [640, 634]]
 export const padRadius = 65
 // Leave both cross-island paths and the approaches to the buttons clear.
+export const rescueHoldMs = 5000
 export const island = [
   [400, 274, 62, 103],
-  ...[-1, 1].flatMap((s) => [
-    [14, 0], [31, -6], [51, 5], [8, -30], [27, -29, 'stripe'],
-    [48, -29], [38, 27], [22, 10, 'stripe'], [52, 26, 'stripe'],
-  ].map(([x, z, kind]) => [
-    400 + s*x*20, 274 + s*z*20, kind ? 32 : 48, 64, kind,
-  ])),
+  ...[-1, 1].flatMap(s => [[8,-30], [51,5]].map(([x,z]) =>
+    [400+s*x*20, 274+s*z*20, 48, 64, 'cake'])),
 ]
 
 // Metres around the tower. Water blocks walking, but not the camera or scan.
@@ -34,16 +31,26 @@ export const bridges = [-16, 0, 16]
 const rect = ([x, z, w, d, kind]) => ({
   x: 400 + x*20, y: 274 + z*20, w: w*10, d: d*10, kind,
 })
+// The same footprints drive rendering, walking, camera collision and scans.
+export const candyWalls = [
+  [-51,-29,11,8,'house'], [-28,-29,12,4,'chocolate'],
+  [26,-29,10,8,'house'], [51,-30,6,6,'gift'],
+  [-30,-5,5,11,'wafer'], [-16,3,6,6,'gift'],
+  [-22,-11,9,3,'wafer'], [17,-3,7,5,'gift'],
+  [30,6,5,12,'chocolate'], [22,11,8,3,'wafer'],
+  [-51,29,6,6,'gift'], [-28,30,10,8,'house'],
+  [28,29,11,4,'wafer'], [52,29,11,8,'house'],
+].map(rect)
 export const gardenWalls = [
-  [-47,-14,2,17], [-34,-10,2,10],
-  [-42,-2,11,2], [-47,12,6,2],
-  [-29,15,11,2], [-31,24,11,2],
+  [-54,-17,2,20], [-34,-10,2,10],
+  [-45,-2,14,2], [-55,13,2,16],
+  [-29,15,11,2], [-40,28,16,2],
   [9,-15,2,8],
   [-22,-23,7,3,'stall'], [-10,-25,7,3,'stall'],
   [3,-22,7,3,'stall'], [16,-25,7,3,'stall'],
   [-16,-16,6,3,'stall'],
   [21,-17,6,3,'stall'], [1,24,7,3,'stall'],
-  [45,-6,7,2], [44,22,8,2],
+  [51,-6,12,2], [52,17,12,2],
 ].map(rect)
 const banks = [-24, ...bridges.flatMap((z) => [z-3, z+3]), 24]
 export const water = [0,2,4,6].map(i =>
@@ -54,11 +61,11 @@ export const festival = [
   [-20,9,2,'drum'],
   [25,7,2.1,'market'], [-3,14,2.2,'market'],
   [-25,-7,2,'bamboo'], [-40,-12,2,'bamboo'], [-31,-25,2,'bamboo'],
-  [-43,-26,2,'bamboo'], [-48,5,1.9,'bamboo'],
+  [-43,-26,2,'bamboo'], [-47,9,1.9,'bamboo'],
   [-19,23,2.6,'market'], [-10,23,2,'cherry'], [10,25,2,'drum'],
-  [24,25,2.2,'cherry'], [25,-7,2,'cherry'], [25,-24,1.8,'drum'],
-  [44,-23,2.4,'cherry'], [49,-14,1.9,'cherry'], [44,4,2.4,'rabbit'],
-  [50,27,1.8,'cherry'], [36,28.5,1.7,'cherry'],
+  [24,25,2.2,'cherry'], [25,-7,2,'cherry'], [24,-30,1.8,'drum'],
+  [44,-23,2.4,'cherry'], [55,-25,1.9,'cherry'], [44,4,2.4,'rabbit'],
+  [54,29,1.8,'cherry'], [36,28.5,1.7,'cherry'],
   [3,9,1.6,'cherry'], [-13,-8,1.6,'cherry'],
 ].map(([x,z,r,kind]) => [
   400+x*20, 274+z*20, Math.round(r*20),
@@ -129,7 +136,7 @@ export function constrain(a, pad = 18) {
   const d = a.festival || a.rescue ? fieldDepth * 10 - pad - 4 : 378
   a.x = Math.min(400+w, Math.max(400-w, a.x))
   a.y = Math.min(274+d, Math.max(274-d, a.y))
-  if (a.festival) pushOutside(a, pad, gardenBarriers)
+  if (a.festival || a.rescue) pushOutside(a, pad, a.festival ? gardenBarriers : candyWalls)
   for (const [x, y, r] of outdoorZones(a)) {
     const dx = a.x - x || 0.01,
       dy = a.y - y,
@@ -142,11 +149,21 @@ export function constrain(a, pad = 18) {
   return a
 }
 
-// Fraction of a camera boom that fits before the first circular wall.
+// Stop the boom at the fence even if the shoulder offset points out of bounds.
+function edgeLimit(x, y, dx, dy, margin) {
+  const w = fieldWidth*10 - margin - 4, d = fieldDepth*10 - margin - 4
+  return Math.max(0, Math.min(1,
+    dx ? (400 + Math.sign(dx)*w - x)/dx : 1,
+    dy ? (274 + Math.sign(dy)*d - y)/dy : 1))
+}
+
+
 export function islandCamera(x, y, dx, dy, cover = island, margin = 7) {
   const length = Math.hypot(dx, dy)
   if (!length) return 1
-  let limit = cover === festival ? clearance({x,y}, dx, dy, 1, margin, gardenWalls)*length : length
+  const walls = cover === festival ? gardenWalls : candyWalls
+  const edge = edgeLimit(x, y, dx, dy, margin)
+  let limit = clearance({x,y}, dx, dy, edge, margin, walls)*length
   for (const [cx, cy, r] of cover) {
     const along = ((cx - x) * dx + (cy - y) * dy) / length
     const side = ((cx - x) * dy - (cy - y) * dx) / length
@@ -216,8 +233,8 @@ export function scan(h, actors, yaw, pitch) {
   } else
     for (const [x, y, r, height] of outdoorZones(h))
       intersect(x, y, r, height ?? 30, null)
-  if (h.festival) {
-    const end = clearance(cam, cam.dx, cam.dy, distance, 0, gardenWalls)
+  if (h.festival || h.rescue) {
+    const end = clearance(cam, cam.dx, cam.dy, distance, 0, h.festival ? gardenWalls : candyWalls)
     if (end < distance) {
       blocked = true
       distance = end
@@ -239,6 +256,24 @@ export function scan(h, actors, yaw, pitch) {
   }
 }
 
+// Sweep each axis independently so glancing blows slide along solid surfaces.
+// A tiny tolerance keeps parallel motion possible when already touching a wall.
+export function moveBody(a, dx, dy) {
+  if (!a.festival && !a.rescue) {
+    a.x += dx
+    a.y += dy
+    return
+  }
+  const cover = outdoorZones(a)
+  function travel(u, v) {
+    const t = islandCamera(a.x, a.y, u, v, cover, 17.99)
+    return a.festival ? clearance(a, u, v, t, 17.99, water) : t
+  }
+  if (dx) a.x += dx * travel(dx, 0)
+  if (dy) a.y += dy * travel(0, dy)
+  constrain(a)
+}
+
 export function separate(bodies) {
   for (let pass = 0; pass < 8; pass++) {
     let moved = false
@@ -252,10 +287,8 @@ export function separate(bodies) {
         const d = Math.hypot(dx, dy)
         if (d >= 35.99) continue
         const k = ((36 - d) / d) * 0.5
-        a.x += dx * k
-        a.y += dy * k
-        b.x -= dx * k
-        b.y -= dy * k
+        moveBody(a, dx*k, dy*k)
+        moveBody(b, -dx*k, -dy*k)
         moved = true
       }
     }

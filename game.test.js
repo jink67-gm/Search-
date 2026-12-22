@@ -1,4 +1,4 @@
-import { gardenBarriers, bridges, gardenWidth, gardenDepth, festival, island, islandCamera, pads, propMotions, regularMotions, scan, separate, constrain } from './public/rules.js'
+import { candyWalls, moveBody, gardenBarriers, bridges, gardenWidth, gardenDepth, festival, island, islandCamera, pads, propMotions, regularMotions, scan, separate, constrain } from './public/rules.js'
 import { randomInt } from 'node:crypto'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -856,11 +856,11 @@ test('both switches require uninterrupted time and only release one captive toge
   rescueTick(room, 1600)
   for (const p of helpers) p.actor.x -= 90
   rescueTick(room, 1700)
-  rescueTick(room, 3699)
+  rescueTick(room, 6699)
   assert.equal(room.found, 2)
-  rescueTick(room, 3700)
+  rescueTick(room, 6700)
   assert.equal(first.caught, 0)
-  assert.equal(first.safeUntil, 7700)
+  assert.equal(first.safeUntil, 10700)
   assert.equal(second.caught, 300)
   assert.equal(room.found, 1)
   assert.equal(room.rescues, 1)
@@ -892,7 +892,9 @@ test('ghost roster is private, cannot move the captive and disappears after resc
   assert.deepEqual(captive.last.ghost, [[-1, '가'], [helper.actor.id, '다']])
   for (const p of [host, hunter, helper]) assert.equal(p.last.ghost, undefined)
   assert.ok(!captive.last.actors.some(([id]) => id === captive.actor.id))
-  tick(room, now + 2001)
+  tick(room, now + 2500)
+  assert.equal(helper.last.rescueProgress, 50)
+  tick(room, now + 5001)
   assert.equal(captive.last.ghost, undefined)
   assert.ok(captive.last.actors.some(([id]) => id === captive.actor.id))
 })
@@ -952,7 +954,7 @@ test('festival and rescue maps keep every lane connected around solid cover', ()
     assert.equal(free.size, 0)
   }
   assert.ok(scan({ festival: true, x: 376, y: 450 }, [{x: 400, y: 128}], 0, 0.12).blocked)
-  assert.equal(island.length-1, 18)
+  assert.equal(island.length-1+candyWalls.length, 18)
   assert.equal(pads.length, 2)
   for (const [px, y] of pads) {
     for (let x = 400-gardenWidth*10+25; x <= 400+gardenWidth*10-25; x+=5) {
@@ -963,7 +965,7 @@ test('festival and rescue maps keep every lane connected around solid cover', ()
     const friend = { caught: 100, period: 15000 }
     const room = { host: {}, players: [helper], actors: [friend], found: 1, rescues: 0 }
     rescueTick(room, 500)
-    rescueTick(room, 2500)
+    rescueTick(room, 5500)
     assert.equal(friend.caught, 0)
     assert.equal(Math.sign(friend.x-400), Math.sign(px-400))
   }
@@ -1021,4 +1023,53 @@ test('festival bridges cross the pond, stalls block scans and water does not', (
   const stall = gardenBarriers.find(b => b.kind === 'stall')
   const h = { x: stall.x-24, y: stall.y+100, festival: true }
   assert.ok(scan(h, [{x:stall.x,y:stall.y-100}],0,0.16).blocked)
+})
+
+test('outdoor fences hold runners, hunters, crowd pushes and both camera booms', () => {
+  for (const cover of [festival, island]) {
+    const map = { festival: cover === festival, rescue: cover === island }
+    for (const dir of [-1, 1]) {
+      for (const [dx, dy] of [[dir, 0], [0, dir]]) {
+        const x = 400 + dx*(gardenWidth*10-22)
+        const y = 274 + dy*(gardenDepth*10-22)
+        const runner = { ...map, x, y }
+        const hunter = { ...map, x:x-20*dx, y:y-20*dy }
+        for (let i=0; i<25; i++) {
+          moveBody(runner, dx*9, dy*9)
+          moveBody(hunter, dx*12, dy*12)
+          separate([runner, hunter])
+          for (const p of [runner, hunter]) {
+            assert.ok(Math.abs(p.x-400) <= gardenWidth*10-22)
+            assert.ok(Math.abs(p.y-274) <= gardenDepth*10-22)
+          }
+        }
+        for (const length of [90, 130]) {
+          const t = islandCamera(x, y, dx*length, dy*length, cover)
+          assert.ok(t > 0 && t*length < 22)
+        }
+      }
+    }
+  }
+})
+
+test('long moves cannot tunnel through festival or candy structures, and gifts block scans', () => {
+  for (const night of [true, false]) {
+    const map = {festival:night, rescue:!night}
+    const walls = night ? gardenBarriers : candyWalls
+    const circles = night ? festival : island
+    for (const b of [...walls, ...circles.map(([x,y,w]) => ({x,y,w,d:w}))]) {
+      for (const sign of [1,-1]) {
+        const p = { ...map, x:b.x+sign*(b.w+21), y:b.y }
+        moveBody(p, -sign*(2*b.w+80), 0)
+        assert.ok((p.x-b.x)*sign >= b.w+17.9)
+        const q = { ...map, x:b.x, y:b.y+sign*(b.d+21) }
+        moveBody(q, 0, -sign*(2*b.d+80))
+        assert.ok((q.y-b.y)*sign >= b.d+17.9)
+      }
+    }
+  }
+  const gift = candyWalls.find(b => b.kind === 'gift')
+  const hunter = {x:gift.x-24, y:gift.y+120, rescue:true}
+  const hit = scan(hunter, [{x:gift.x,y:gift.y-110}], 0, 0.13)
+  assert.ok(hit.blocked && !hit.target)
 })
