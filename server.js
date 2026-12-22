@@ -434,7 +434,14 @@ function updateStamina(a, now) {
 function stopInputs(p, now) {
   stopPerform(p.actor, now)
   const body = p.hunter ?? p.actor
-  if (body) body.sprint = false
+  if (body) {
+    body.sprint = false
+    if (body.direction) {
+      body.tx = body.x
+      body.ty = body.y
+      body.direction = null
+    }
+  }
 }
 // Only connected runners can charge a pad. Both pads share one release queue.
 export function rescueTick(r, now) {
@@ -457,7 +464,7 @@ export function rescueTick(r, now) {
   const x = helper.pad === pads[0] ? -440 : 1240
   const y = 274
   Object.assign(friend, {
-    caught: 0, x, y, tx: x, ty: y, clue: now + friend.period,
+    caught: 0, x, y, tx: x, ty: y, direction: null, clue: now + friend.period,
     until: 0, jumpAt: 0, perform: false, sprint: false, safeUntil: now + 4000,
   })
   if (!friend.locked && r.secondHalf) friend.chooseUntil = now + 5000
@@ -489,6 +496,13 @@ export function tick(r, now) {
   const bodies = [...alive, ...hunters]
   for (const a of bodies) {
     if (a.auto && --a.change <= 0) target(a)
+    // Held controls are directions, independent of delayed rendered positions.
+    // Expire a lost release even if the browser stops sending frames.
+    if (a.direction) {
+      if (now >= a.direction.until) a.direction = null
+      a.tx = a.x + (a.direction?.x ?? 0)
+      a.ty = a.y + (a.direction?.y ?? 0)
+    }
     let dx = a.tx - a.x,
       dy = a.ty - a.y
     const dist = Math.hypot(dx, dy)
@@ -866,7 +880,15 @@ export function handle(ws, m, ip) {
     a.jumped = true
     a.jumpAt = now
   }
+  if (m.cmd === 'steer') {
+    if (!Number.isFinite(m.x) || !Number.isFinite(m.y)) return
+    const length = Math.hypot(m.x, m.y)
+    if (length > 0.001 && length <= 3)
+      a.direction = { x: 36*m.x/length, y: 36*m.y/length, until: now + 350 }
+    return
+  }
   if (m.cmd === 'halt') {
+    a.direction = null
     a.tx = a.x
     a.ty = a.y
   }
@@ -897,6 +919,7 @@ export function handle(ws, m, ip) {
     if (r.freePractice) a.calm = 1
   }
   if (m.cmd === 'move' && Number.isFinite(m.x) && Number.isFinite(m.y)) {
+    a.direction = null
     if (a.indoor) {
       const dest = inside({ x: m.x, y: m.y, station: a.station })
       a.tx = dest.x

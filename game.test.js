@@ -1073,3 +1073,33 @@ test('long moves cannot tunnel through festival or candy structures, and gifts b
   const hit = scan(hunter, [{x:gift.x,y:gift.y-110}], 0, 0.13)
   assert.ok(hit.blocked && !hit.target)
 })
+
+test('held sprint keeps a steady stride between input packets and stops on release or timeout', () => {
+  for (const hunter of [true,false]) {
+    const body = {id:hunter ? -1 : 0, x:400, y:560, tx:400, ty:560}
+    const host = hunter ? {hunter:body} : {actor:body}
+    const now = Date.now()
+    const room = {
+      host, players:[], solo:true, phase:'play', mode:'classic', started:now, end:null,
+      actors:hunter ? [] : [body], detectives:hunter ? [host] : [], nextSignal:now+20000,
+    }
+    host.room = room
+    const send = (cmd) => handle({user:host}, {cmd, x:1, y:0})
+    send('run')
+    send('steer')
+    for (let i=1; i<=5; i++) {
+      tick(room, now+65*i)
+      assert.equal(body.gait, 'run')
+      assert.equal(body.x, 400+i*(hunter ? 12 : 9))
+    }
+    const x = body.x
+    tick(room, body.direction.until)
+    assert.equal(body.x, x)
+    assert.equal(body.gait, '')
+    send('steer')
+    send('halt')
+    tick(room, now+400)
+    assert.equal(body.direction, null)
+    assert.equal(body.x, x)
+  }
+})

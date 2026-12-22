@@ -1,5 +1,5 @@
 import { spaceport } from './spaceport.js'
-import { stationWalls, lanes, onLane } from './station.js'
+import { stationWalls, lanes } from './station.js'
 import { elevation, walls, halls, clearance, visible, halfWidth, halfDepth } from './museum.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from './rounded.js'
@@ -436,9 +436,17 @@ function propFor(model, move, ease) {
   return model.prop
 }
 
-function pose(model, t, move, hero = false, elapsed = 0, big = false) {
-  const running = move === 'run'
-  const walking = running || move === 'walk'
+function pose(model, t, move, hero = false, elapsed = 0, big = false, dt = 0) {
+  // Keep one continuous stride clock across gait changes and network updates.
+  const gait = model.gait ??= { phase: 0, weight: 0, run: 0 }
+  const moving = move === 'run' || move === 'walk'
+  const blend = 1 - Math.exp(-dt * 17)
+  gait.weight += (Number(moving) - gait.weight) * blend
+  gait.run += (Number(move === 'run') - gait.run) * blend
+  gait.phase += dt * (10 + ((model.userData.sprintRate || 13) - 10)*gait.run)
+  const run = (!move || moving) && gait.run > 0.001 ? gait.run : 0
+  const running = run > 0
+  const walking = moving || (!move && gait.weight > 0.001)
   const cycle =
     move === 'bunnyJump'
       ? bunnyJumpMs / 1000
@@ -458,8 +466,8 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
   )
   if (!hero && move && !walking) t = progress * motionSeconds
   const body = model.children[1],
-    phase = t * (running ? model.userData.sprintRate || 13 : 10),
-    step = walking ? Math.sin(phase) * (running ? 1.28 : 1) : 0
+    phase = walking ? gait.phase : t * 10,
+    step = walking ? Math.sin(phase) * gait.weight : 0
   body.position.y =
     0.027 * Math.sin(t * 2.6) +
     0.064 * Math.abs(step) +
@@ -477,11 +485,11 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
   const lift = Math.sin(beat / 2) ** 4
   body.scale.setScalar(1)
   body.rotation.order = 'YXZ'
-  body.rotation.x = running ? 0.105 : 0
+  body.rotation.x = 0.105 * run
   if (running) {
-    body.position.y = 0.02 + 0.095 * Math.sin(phase) ** 2
-    body.rotation.y = 0.1 * Math.sin(phase)
-    body.rotation.z = 0.035 * Math.cos(phase)
+    body.position.y = T.MathUtils.lerp(body.position.y, 0.02 + 0.095 * Math.sin(phase) ** 2, run)
+    body.rotation.y = run * 0.1 * Math.sin(phase)
+    body.rotation.z = run * 0.035 * Math.cos(phase)
   }
   body.position.x = body.position.z = 0
   const floorSpin =
@@ -675,9 +683,9 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
     const fingers = elbow ? elbow.children[0].children[0] : arm.children[0]
     if (fingers.name === 'fingers') {
       const grip =
-        running || move === 'march' || move === 'ski' || move === 'cheer'
+        move === 'march' || move === 'ski' || move === 'cheer'
       const rest = 0.58 + 0.12 * s * step
-      fingers.rotation.x = -T.MathUtils.lerp(rest, grip ? 1.4 : 0.04, ease)
+      fingers.rotation.x = walking ? -rest : -T.MathUtils.lerp(rest, grip ? 1.4 : 0.04, ease)
     }
     if (arm.userData.hasScanner) {
       arm.rotation.x = hero
@@ -747,19 +755,6 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
         arm.rotation.x = -(0.78 * ease + s * 0.66 * tick) * strength
         ear.rotation.x = s * 0.42 * tick
         break
-      case 'run': {
-        const stride = s * Math.sin(phase)
-        const recovery = Math.max(0, s * Math.cos(phase))
-        leg.rotation.x = -0.32 - 0.64 * stride - 0.32 * recovery
-        shin.rotation.x = 0.26 + 0.99 * recovery + 0.19 * Math.max(0, -stride)
-        ear.rotation.x = -0.27 + 0.11 * Math.cos(phase * 2)
-        if (!arm.userData.hasScanner) {
-          arm.rotation.x = 0.31 + 0.66 * stride
-          arm.rotation.z = s * 0.22
-          fingers.rotation.x = -1.28
-        }
-        break
-      }
       case 'bunnyJump':
         spread = 0.54 + 1.58 * jump
         ear.rotation.z = -s * (0.24 + (0.79 - 0.98 * jump) * ease)
@@ -850,6 +845,18 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
         arm.rotation.x = -0.42 * ease
         break
     }
+    if (running) {
+      const stride = s * Math.sin(phase)
+      const recovery = Math.max(0, s * Math.cos(phase))
+      leg.rotation.x = T.MathUtils.lerp(leg.rotation.x, -0.32 - 0.64*stride - 0.32*recovery, run)
+      shin.rotation.x = run * (0.26 + 0.99*recovery + 0.19*Math.max(0, -stride))
+      ear.rotation.x = run * (-0.27 + 0.11*Math.cos(phase*2))
+      if (!arm.userData.hasScanner) {
+        arm.rotation.x = T.MathUtils.lerp(arm.rotation.x, 0.31 + 0.66*stride, run)
+        arm.rotation.z = s * (0.23 - 0.01*run)
+        fingers.rotation.x = T.MathUtils.lerp(fingers.rotation.x, -1.28, run)
+      }
+    }
     if (spread !== undefined)
       arm.rotation.z = s * T.MathUtils.lerp(0.23, spread, ease)
     if (fingers.name === 'fingers') {
@@ -859,7 +866,7 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
         : T.MathUtils.smoothstep(Math.abs(arm.rotation.z), 0.35, 1.45)
       arm.rotation.y = -s * (Math.PI / 2) * (1 - open)
     }
-    if (elbow && s === 1) elbow.rotation.z = running ? 1.08 : 0
+    if (elbow && s === 1) elbow.rotation.z = 1.08 * run
     if (elbow && s === -1) {
       const liftArm = move === 'takeL' ? ease : 0
       const [, index, thumb] = elbow.children[0].children
@@ -872,7 +879,7 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false) {
       elbow.position.y = -0.36 * arm.children[1].scale.y
       elbow.scale.y = 1 + 0.21 * liftArm
       elbow.quaternion.identity()
-      if (running) elbow.rotation.z = -1.08
+      if (running) elbow.rotation.z = -1.08 * run
       if (liftArm) {
         arm.rotation.set(-2.18 * ease, 1.57 * (1 - ease), -0.23 - 0.36 * ease)
         elbowRotation.copy(arm.quaternion).invert().multiply(danceRotation)
@@ -1853,6 +1860,8 @@ export function createWorld(canvas, send, sensitivity) {
     if (wasRunning !== (sprintInputs.size > 0)) send(wasRunning ? 'walk' : 'run')
   }
   function stopHolds() {
+    if (wasMoving) send('halt')
+    wasMoving = false
     releasePerform()
     if (sprintInputs.size) send('walk')
     sprintInputs.clear()
@@ -1894,6 +1903,7 @@ export function createWorld(canvas, send, sensitivity) {
   function setRound(state) {
     subject = null
     stopHolds()
+    stick = [0, 0]
     releaseMouse()
     holding = null
     lastShot = -Infinity
@@ -2263,6 +2273,7 @@ export function createWorld(canvas, send, sensitivity) {
   })
   window.addEventListener('blur', () => {
     stopHolds()
+    stick = [0, 0]
     releaseMouse()
     keys.clear()
     holding = null
@@ -2360,7 +2371,7 @@ export function createWorld(canvas, send, sensitivity) {
             Math.sin(angle - o.rotation.y),
             Math.cos(angle - o.rotation.y),
           ) * k
-        pose(o, t + id, act, false, Math.max(0, t - o.started), o.userData.big)
+        pose(o, t + id, act, false, Math.max(0, t - o.started), o.userData.big, dt)
         if (o.userData.ally) {
           o.badge.rotation.y = t * 2
           o.badge.visible =
@@ -2410,14 +2421,9 @@ export function createWorld(canvas, send, sensitivity) {
       const floor = active.indoor && !active.station ? elevation(pos.x) : 0
       pos.y = T.MathUtils.clamp(pos.y + vertical * dt * 6, floor + 1, active.indoor ? 11 : 16)
     }
-    if (t - lastInput > 0.077 && (dx || dz) && follow?.visible) {
+    if ((!wasMoving || t - lastInput > 0.077) && (dx || dz) && follow?.visible) {
       wasMoving = true
-      const boost = active.station && onLane(pos.x, pos.z)
-      const d = (active.role === 'find' ? 34 : 26) * (boost ? 1.5 : 1)
-      send('move', {
-        x: 400 + pos.x * 20 + (dx * c + dz * s) * d,
-        y: 274 + pos.z * 20 + (dz * c - dx * s) * d,
-      })
+      send('steer', { x: dx*c + dz*s, y: dz*c - dx*s })
       lastInput = t
     }
     if (wasMoving && !dx && !dz) {
