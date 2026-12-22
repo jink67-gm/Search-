@@ -3,7 +3,7 @@ import { settings, toggle, setPlaying, cue } from './audio.js'
 import qrcode from './qr.js'
 import { area } from './museum.js'
 import { createWorld } from './world.js'
-import { moves } from './rules.js'
+import { moves, festivalArea } from './rules.js'
 const $ = (s) => document.querySelector(s)
 const sensitivity = { touch: 100, mouse: 100 }
 for (const device of Object.keys(sensitivity)) {
@@ -147,7 +147,7 @@ $('#solo').onclick = () => {
       <button data-role="hide">숨는 친구</button>
     </div>
     <p id="practiceTip" aria-live="polite"></p>
-    <div class="stack"><button class="gold" id="museum">별빛 쇼핑몰 · 실내 탐험</button><button id="station">우주 정거장 · 가속 통로</button><button id="festival">달빛 등불축제 · 대나무 숲</button><button id="tutorial">구름마을 광장 · 튜토리얼</button></div>`)
+    <div class="stack"><button class="gold" id="museum">별빛 쇼핑몰 · 실내 탐험</button><button id="station">우주 정거장 · 가속 통로</button><button id="festival">달빛 등불축제 · 연꽃다리</button><button id="tutorial">구름마을 광장 · 튜토리얼</button></div>`)
   let role
   const choices = content.querySelectorAll('[data-role]')
   function select(value) {
@@ -622,7 +622,7 @@ function update() {
   $('#area').textContent = state.mode === 'rescue'
     ? x < 180 ? '서쪽 케이크길' : x > 620 ? '동쪽 케이크길' : '캔디 감옥'
     : state.festival
-    ? x < 100 ? '서쪽 대숲길' : x > 700 ? '동쪽 대숲길' : y < 90 ? '북문 야시장' : y > 458 ? '남문 야시장' : '달빛 누각'
+    ? festivalArea(x, y)
     : state.indoor
     ? state.station ? stationArea((x - 400) / 20, (y - 274) / 20) : area(x, y)
     : x < 0

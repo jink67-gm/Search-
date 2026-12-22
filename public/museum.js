@@ -118,8 +118,11 @@ export function inside(a, pad = 18) {
   const dy = halfDepth * 20 - 10 - pad
   a.x = Math.max(400 - dx, Math.min(400 + dx, a.x))
   a.y = Math.max(274 - dy, Math.min(274 + dy, a.y))
+  return pushOutside(a, pad, a.station ? stationWalls : walls)
+}
+export function pushOutside(a, pad, obstacles) {
   for (let i = 0; i < 3; i++)
-    for (const b of a.station ? stationWalls : walls) {
+    for (const b of obstacles) {
       const dx = a.x - b.x,
         dy = a.y - b.y
       const px = b.w + pad - Math.abs(dx),
@@ -131,9 +134,9 @@ export function inside(a, pad = 18) {
   return a
 }
 // Ray against solid wall rectangles, in units of the supplied direction.
-export function clearance(a, dx, dy, max = 1, pad = 0) {
+export function clearance(a, dx, dy, max = 1, pad = 0, obstacles = a.station ? stationWalls : walls) {
   let limit = max
-  for (const b of a.station ? stationWalls : walls) {
+  for (const b of obstacles) {
     const x = b.x - a.x,
       y = b.y - a.y,
       w = b.w + pad,

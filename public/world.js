@@ -4,6 +4,7 @@ import { elevation, walls, halls, clearance, visible, halfWidth, halfDepth } fro
 import * as T from 'three'
 import { RoundedBoxGeometry } from './rounded.js'
 import {
+  gardenWidth, gardenDepth, bridges, gardenWalls, water,
   zones, island, festival, pads, padRadius, islandCamera,
   aimCamera,
   scan,
@@ -947,35 +948,125 @@ function lanternGarden(scene) {
     for (const dir of [-1, 1]) cyl(wood, x, y + dir * 0.39, z, 0.18, 0.1)
     cyl(gold, x, y - 0.56, z, 0.045, 0.24)
   }
-  box(0x163f57, 0, -0.38, 0, 150, 0.5, 120)
-  box(0x246665, 0, -0.13, 0, 68, 0.25, 40)
-  // Broad stone promenades and a shorter diagonal path through the grove.
-  for (let x = -33; x <= 33; x += 2)
-    for (let z = -19; z <= 19; z += 2) {
-      const main = Math.abs(x) < 4 || Math.abs(z - 0.38*x) < 3
-      if (main || Math.abs(Math.abs(z)-11) < 3 || Math.abs(Math.abs(x)-21) < 3)
-        box(main ? 0x7c7790 : 0x446479, x, -0.04, z, 1.96, 0.1, 1.96)
+  const W = gardenWidth/2, D = gardenDepth/2
+  box(0x123a57, 0, -0.42, 0, 230, 0.5, 190)
+  box(0x245c56, 0, -0.13, 0, gardenWidth, 0.25, gardenDepth)
+  // The north market is paved in plum brick. A gold route leads to the water.
+  for (let x = 1-W; x < W; x += 2)
+    for (let z = 1-D; z < D; z += 2) {
+      const lane = Math.abs(x) < 4 || bridges.some(b => Math.abs(z-b)<3 && x > 0)
+      const north = z < -12 && x >= -26 && x < 28
+      if (lane || north || Math.abs(x+39)<10 || Math.abs(z-23)<6 || Math.abs(x-43)<4)
+        box(north ? 0x865769 : lane ? 0x81778a : 0x476274, x, -0.04, z, 1.96, 0.1, 1.96)
     }
   for (const s of [-1, 1]) {
-    box(0xd79968, s*3.85, 0.022, 0, 0.15, 0.02, 40)
+    box(0xd79968, s*3.85, 0.022, 0, 0.15, 0.02, gardenDepth)
     for (let j = 0; j < 2; j++) {
-      const length = j ? 20 : 34
+      const length = j ? D : W
       for (let i = -length; i <= length; i += 2) {
-        const x = j ? s*34 : i, z = j ? i : s*20
+        const x = j ? s*W : i, z = j ? i : s*D
         cyl(wood, x, 0.66, z, 0.12, 1.35)
         ball(gold, x, 1.39, z, 0.15)
-        if (i % 6 === 0) lantern(x, 1.78, z, i+36)
-        const h = 4 + 4*Math.cos(i*3.7)**2
-        cyl(0x214659, x*1.29, h/2-1, z*1.45, 3.8, h, 0.04, 7)
+        if (i % 6 === 0) lantern(x, 1.78, z, i+60)
+        const h = 7 + 6*Math.cos(i*3.7)**2
+        cyl(0x214659, x*1.22, h/2-1, z*1.35, 4.2, h, 0.04, 7)
       }
       for (const y of [0.48, 1.12])
-        box(0xc64942, j ? s*34 : 0, y, j ? 0 : s*20, j ? 0.14 : 68, 0.15, j ? 40 : 0.14)
+        box(0xc64942, j ? s*W : 0, y, j ? 0 : s*D, j ? 0.14 : gardenWidth, 0.15, j ? gardenDepth : 0.14)
+    }
+  }
+  // Lily pads, floating lights and three timber crossings.
+  for (const b of water) {
+    const z = Z(b.y)
+    box(0x047d9c, 34, 0.025, z, 8, 0.02, b.d/10)
+    for (const x of [30,38]) box(tile, x, 0.13, z, 0.32, 0.29, b.d/10)
+    for (let i=0; i<16; i++) {
+      const x = 34+3.1*Math.sin(i*17), v = z + (b.d/20-0.56)*Math.cos(7*i)
+      lights.box(0x5fe2e4, x, 0.06, v, 0.72, 0.012, 0.045)
+      if (i%3) continue
+      cyl(0x55b682, x, 0.075, v, 0.48, 0.05, 1, 9)
+      for (let j=0; j<5; j++)
+        lights.ball(0xff9cc7,x+0.15*Math.sin(j*1.26),0.2,v+0.15*Math.cos(j*1.26),0.115,0.17,0.115,6)
+      lights.ball(0xffdf8c,x,0.32,v,0.08)
+    }
+  }
+  for (const z of bridges) {
+    for (let i=0; i<20; i++)
+      box(i%2 ? 0x9c4741 : 0xaf5944, 29.25+i*0.5, 0.04, z, 0.48, 0.07, 6)
+    for (const dir of [-1,1]) {
+      const v = z+dir*2.96
+      for (let x=30; x<=38; x+=2) {
+        cyl(wood,x,0.65,v,0.13,1.3)
+        lantern(x,1.69,v,dir+1)
+      }
+      for (const y of [0.4,1.1]) box(0xeb5036,34,y,v,8,0.15,0.14)
+    }
+  }
+  for (const b of gardenWalls) {
+    const x = X(b.x), z = Z(b.y), w = b.w/10, d = b.d/10
+    if (b.kind === 'stall') {
+      const paint = x < -6 ? 0xd73e54 : 0x148d91
+      box(wood,x,1.5,z,w,3,d)
+      for (const side of [-1,1]) {
+        const v = z+side*d/2
+        box(0xffc381,x,1.13,v,w,0.16,0.38)
+        for (let j=-2;j<=2;j++) {
+          cyl(tile,x+j,1.35,v,0.32,0.22,1.25)
+          for (let k=0;k<3;k++)
+            ball([0xffb840,0xff6350,0x92d76d][k],x+j+(k-1)*0.17,1.53,v,0.14)
+        }
+        for (const dx of [-1,1]) lantern(x+dx*(w/2-0.48),2.6,v+side*0.18,2)
+      }
+      for (let i=0; i<10; i++)
+        box(i%2 ? cream : paint,x-w/2+(i+0.5)*w/10,3.31,z,w/10,0.52,d+0.95)
+    } else {
+      const hedge = x < -25
+      box(hedge ? 0x11524f : 0xf4d3ac,x,1.85,z,w,3.7,d)
+      box(hedge ? 0x33876c : tile,x,3.77,z,w+0.26,0.34,d+0.26)
+      const n = Math.max(w,d)
+      for (let i=0; i<n; i+=hedge ? 0.52 : 2) {
+        const delta = i-n/2+0.25
+        for (const side of [-1,1]) {
+          const u = x+(w>d ? delta : side*w/2)
+          const v = z+(w>d ? side*d/2 : delta)
+          if (hedge) {
+            const top = 4.4+0.5*Math.sin(i*3)
+            cyl(i%2<1 ? 0x5eaf68 : 0x358662,u,top/2,v,0.18,top,0.86,6)
+            cyl(0xa1c769,u,2.3,v,0.19,0.08)
+          } else box(wood,u,1.8,v,0.25,3.6,0.25)
+        }
+      }
+      if (hedge) lantern(x,4.62,z,1)
     }
   }
   for (const [ix, iz, r, height, kind] of festival) {
     const x = X(ix), z = Z(iz), w = r/20, h = height/20
     cyl(tile, x, 0.24, z, w, 0.48, 1, 16)
-    if (kind === 'bamboo') {
+    if (kind === 'cherry') {
+      cyl(0x54475d,x,1.12,z,w,2.24,0.97,12)
+      cyl(0xebb78b,x,2.25,z,w+0.06,0.19)
+      cyl(0x613349,x,3.48,z,0.42,2.65,0.64)
+      for (let i=0; i<9; i++) {
+        const a = i*2.4, u = x+Math.cos(a)*1.65, v = z+Math.sin(a)*1.65
+        ball([0xe580ae,0xffb3ca,0xbd538b][i%3],u,5.2+Math.cos(i)*0.6,v,1.72,1.25,1.6)
+        if (i%3===0) lantern(u,3.43,v,1)
+      }
+      ball(0xffb7d1,x,6.1,z,2,1.35,2)
+    } else if (kind === 'rabbit') {
+      cyl(jade,x,1,z,w,2)
+      cyl(gold,x,1.98,z,w,0.24)
+      ball(cream,x,3.25,z,1.55,1.73,1.54)
+      ball(cream,x,5.35,z,2,1.76,1.9)
+      for (const side of [-1,1]) {
+        ball(cream,x,7.59,z+side,0.54,1.86,0.59).x = side*0.21
+        ball(0xff9fa9,x-0.32,7.65,z+side,0.29,1.46,0.4).x = side*0.21
+        ball(dark,x-1.85,5.48,z+side*0.62,0.16,0.26,0.17)
+        ball(0xff8a99,x-1.67,5.02,z+side,0.14,0.17,0.28)
+        ball(cream,x-1.16,3.53,z+side*1.02,0.58)
+      }
+      ball(wood,x-2,5.12,z,0.11,0.1,0.15)
+      lights.ball(0xffc751,x-1.57,3.32,z,0.95)
+    } else if (kind === 'bamboo') {
       cyl(0x0e6055, x, 1.42, z, w, 2.5)
       for (let i = 0; i < 12; i++) {
         const a = Math.PI*i/6, u = x+0.91*w*Math.sin(a), v = z+0.91*w*Math.cos(a)
@@ -1008,8 +1099,8 @@ function lanternGarden(scene) {
       }
     }
   }
-  for (const z of [-16,-6,6,16]) {
-    for (let i=-16; i<=16; i++) {
+  for (const z of [-27,-19,-6,6,16,27]) {
+    for (let i=-13; i<=13; i++) {
       const y = 6.3 + Math.cos(i*Math.PI/8)
       box(wood, i*2, y, z, 2.1, 0.06, 0.06).z = -0.19*Math.sin(i*Math.PI/8)
       lantern(i*2, y-0.46, z, i+16)
@@ -2110,7 +2201,7 @@ export function createWorld(canvas, send, sensitivity) {
     const c = document.querySelector('#radar')?.getContext('2d')
     if (!c) return
     c.clearRect(0, 0, 200, 116)
-    const scale = active.indoor ? Math.min(96 / halfWidth, 54 / halfDepth) : 2.85
+    const scale = active.indoor ? Math.min(96 / halfWidth, 54 / halfDepth) : active.festival ? 108/gardenDepth : 2.85
     if (active.indoor) {
       c.fillStyle = '#98cce0'
       if (active.station) {
@@ -2128,6 +2219,12 @@ export function createWorld(canvas, send, sensitivity) {
         )
     }
     if (!active.indoor) {
+      if (active.festival) {
+        for (const b of [...gardenWalls, ...water]) {
+          c.fillStyle = b.kind === 'water' ? '#2abadd' : '#ffcf96'
+          c.fillRect(100+X(b.x-b.w)*scale,58+Z(b.y-b.d)*scale,b.w*scale/10,b.d*scale/10)
+        }
+      }
       // Faint outlines are fixed landmarks, never live targets.
       c.strokeStyle = '#a8c9e0aa'
       if (active.mode === 'rescue') {
@@ -2221,8 +2318,8 @@ export function createWorld(canvas, send, sensitivity) {
     if (flying) {
       // Spectator movement never changes a server-side actor or its collisions.
       const speed = 10 * dt / Math.max(1, Math.hypot(dx, dz))
-      const w = active.indoor ? halfWidth - 1 : 33
-      const d = active.indoor ? halfDepth - 1 : 19
+      const w = active.indoor ? halfWidth - 1 : active.festival ? gardenWidth/2-1 : 33
+      const d = active.indoor ? halfDepth - 1 : active.festival ? gardenDepth/2-1 : 19
       pos.x = T.MathUtils.clamp(pos.x + (dx * c + dz * s) * speed, -w, w)
       pos.z = T.MathUtils.clamp(pos.z + (dz * c - dx * s) * speed, -d, d)
       const floor = active.indoor && !active.station ? elevation(pos.x) : 0

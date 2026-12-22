@@ -10,7 +10,7 @@ import {
   bunnyJumpMs,
   bigMotionMs,
   rapidIntervalMs,
-  outdoorZones, pads, padRadius,
+  outdoorZones, pads, padRadius, gardenWidth, gardenDepth, gardenBarriers, festival, islandCamera,
 } from './public/rules.js'
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
@@ -184,14 +184,27 @@ function freeSpot(station, occupied = []) {
     if (p.x === x && p.y === y && occupied.every((o) => Math.hypot(x - o.x, y - o.y) >= 90)) return p
   }
 }
+function gardenSpot(occupied = []) {
+  for (;;) {
+    const x = 400 + randomInt(60-gardenWidth*10, gardenWidth*10-60)
+    const y = 274 + randomInt(60-gardenDepth*10, gardenDepth*10-60)
+    const p = constrain({ x, y, festival: true }, 28)
+    if (p.x === x && p.y === y && occupied.every(o => Math.hypot(o.x-x,o.y-y) >= 80)) return p
+  }
+}
 function target(a) {
-  if (a.indoor) {
+  if (a.indoor || a.festival) {
     for (let i = 0; i < 14; i++) {
       const angle = Math.random() * Math.PI * 2,
         len = randomInt(120, 430)
       const dx = Math.cos(angle) * len,
         dy = Math.sin(angle) * len
-      if (clearance(a, dx, dy, 1, 16) < 1) continue
+      if (a.festival) {
+        if (Math.abs(a.x+dx-400) > gardenWidth*10-25 ||
+            Math.abs(a.y+dy-274) > gardenDepth*10-25 ||
+            clearance(a, dx, dy, 1, 17, gardenBarriers) < 1 ||
+            islandCamera(a.x, a.y, dx, dy, festival, 17) < 1) continue
+      } else if (clearance(a, dx, dy, 1, 16) < 1) continue
       a.tx = a.x + dx
       a.ty = a.y + dy
       a.change = Math.ceil(len / 5) + randomInt(1, 17)
@@ -207,8 +220,8 @@ function target(a) {
   a.change = randomInt(35, 105)
 }
 function carrot(a) {
-  if (a.indoor) {
-    const { x, y } = freeSpot(a.station)
+  if (a.indoor || a.festival) {
+    const { x, y } = a.festival ? gardenSpot([a]) : freeSpot(a.station)
     return [x, y]
   }
   const [x, y] = [
@@ -286,7 +299,7 @@ function start(r) {
     const { x, y } = rescue
       ? { x: [35, 765, 135, 665, 85][i], y: 595 }
       : r.festival
-      ? { x: [400, 200, 600, 60, 740][i], y: 602 }
+      ? { x: [400, -20, 1260, 800, -440][i], y: [634, 134, 274, 434, 554][i] }
       : !r.indoor
       ? { x: [400, 160, 640, 270, 530][i], y: 439 }
       : i
@@ -324,9 +337,9 @@ function start(r) {
     miss: 0,
     end: r.freePractice
       ? null
-      : Date.now() + (r.duration ?? (r.indoor ? 240 : seconds)) * 1000,
+      : Date.now() + (r.duration ?? (r.indoor || r.festival ? 240 : seconds)) * 1000,
   })
-  const count = r.indoor ? Math.max(28, hidden.length + 10) : Math.max(24, hidden.length + 5)
+  const count = r.indoor || r.festival ? Math.max(28, hidden.length + 10) : Math.max(24, hidden.length + 5)
   const spots = Array.from({ length: count }, (_, i) => i)
   const cols = Math.ceil(Math.sqrt(count * 1.6))
   r.actors = spots.map((id) => {
@@ -338,7 +351,10 @@ function start(r) {
       ),
       auto: true,
     }
-    if (r.indoor) {
+    if (r.festival) {
+      Object.assign(a, gardenSpot(occupied))
+      occupied.push(a)
+    } else if (r.indoor) {
       Object.assign(a, freeSpot(r.station, occupied), { indoor: true })
       occupied.push(a)
     }
@@ -477,7 +493,7 @@ export function tick(r, now) {
       dy = a.ty - a.y
     const dist = Math.hypot(dx, dy)
     // Steer toward a tangent when a long walk would run into a planter.
-    if (!a.indoor && dist > 52)
+    if (!a.indoor && !(a.festival && a.auto) && dist > 52)
       for (const [x, y, r] of outdoorZones(a)) {
         const vx = x - a.x,
           vy = y - a.y
@@ -884,6 +900,12 @@ export function handle(ws, m, ip) {
   if (m.cmd === 'move' && Number.isFinite(m.x) && Number.isFinite(m.y)) {
     if (a.indoor) {
       const dest = inside({ x: m.x, y: m.y, station: a.station })
+      a.tx = dest.x
+      a.ty = dest.y
+      return
+    }
+    if (a.festival) {
+      const dest = constrain({ x: m.x, y: m.y, festival: true })
       a.tx = dest.x
       a.ty = dest.y
       return

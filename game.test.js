@@ -1,4 +1,4 @@
-import { festival, island, islandCamera, pads, propMotions, regularMotions, scan, separate, constrain } from './public/rules.js'
+import { gardenBarriers, bridges, gardenWidth, gardenDepth, festival, island, islandCamera, pads, propMotions, regularMotions, scan, separate, constrain } from './public/rules.js'
 import { randomInt } from 'node:crypto'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -936,14 +936,18 @@ test('festival supports two teacher picks, duplicate rejection and map restorati
 test('festival and rescue maps keep every lane connected around solid cover', () => {
   for (const cover of [festival, island]) {
     const free = new Set()
-    for (let x = -250; x <= 1050; x += 5)
-      for (let y = -100; y <= 650; y += 5)
-        if (cover.every(([u, v, r]) => (x-u)**2 + (y-v)**2 >= (r+18)**2))
-          free.add(x * 1000 + y)
+    const night = cover === festival
+    const w = night ? gardenWidth*10-25 : 650
+    const d = night ? gardenDepth*10-25 : 375
+    for (let x = 400-w; x <= 400+w; x += 5)
+      for (let y = 274-d; y <= 274+d; y += 5) {
+        const point = constrain({ x, y, festival: night, rescue: !night })
+        if (point.x === x && point.y === y) free.add(x * 2000 + y)
+      }
     const queue = [free.values().next().value]
     free.delete(queue[0])
     for (const p of queue)
-      for (const d of [5, -5, 5000, -5000])
+      for (const d of [5, -5, 10000, -10000])
         if (free.delete(p+d)) queue.push(p+d)
     assert.equal(free.size, 0)
   }
@@ -988,4 +992,19 @@ test('a teacher can pin five detectives, leaving a vacancy on departure', async 
   const playing = await host.next('room', (m) => m.phase === 'play')
   assert.equal(new Set(playing.detectives).size, 5)
   for (const i of [0,1,3,4]) assert.ok(playing.detectives.includes('학생' + i))
+})
+
+test('festival bridges cross the pond, stalls block scans and water does not', () => {
+  for (const z of bridges)
+    for (let x = 28; x <= 40; x += 0.5) {
+      const point = { x: 400+x*20, y: 274+z*20, festival: true }
+      assert.deepEqual(constrain({ ...point }), point)
+    }
+  const pond = {x: 1080, y: 434, festival: true}
+  assert.notDeepEqual(constrain({ ...pond }), pond)
+  const target = {x:1200,y:-146}
+  assert.equal(scan({x:960,y:-170,festival:true}, [target], -Math.PI/2, 0.13).target, target)
+  const stall = gardenBarriers.find(b => b.kind === 'stall')
+  const h = { x: stall.x-24, y: stall.y+100, festival: true }
+  assert.ok(scan(h, [{x:stall.x,y:stall.y-100}],0,0.16).blocked)
 })
