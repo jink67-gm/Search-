@@ -1,4 +1,4 @@
-import { islandCamera, pads, propMotions, regularMotions, scan, separate, constrain } from './public/rules.js'
+import { festival, island, islandCamera, pads, propMotions, regularMotions, scan, separate, constrain } from './public/rules.js'
 import { randomInt } from 'node:crypto'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -794,7 +794,7 @@ test('infection switches teams and enforces the delay even during rapid scans', 
   const player = { name: actor.name, actor }
   const room = {
     host, players: [player, { name: other.name, actor: other }],
-    actors: [actor, other], detectives: [host], mode: 'infection',
+    actors: [actor, other], detectives: [host], selectedIds: [null], mode: 'infection',
     started: now - 50000, end: now + 10000, phase: 'play', total: 2, found: 0, miss: 0,
   }
   host.room = player.room = room
@@ -876,7 +876,7 @@ test('ghost roster is private, cannot move the captive and disappears after resc
     return p
   })
   const room = {
-    host, players: [hunter, captive, helper], phase: 'lobby', selected: hunter.id,
+    host, players: [hunter, captive, helper], phase: 'lobby', selectedIds: [hunter.id],
     mode: 'rescue', hunterCount: 1, indoor: false,
   }
   for (const p of [host, ...room.players]) p.room = room
@@ -895,4 +895,97 @@ test('ghost roster is private, cannot move the captive and disappears after resc
   tick(room, now + 2001)
   assert.equal(captive.last.ghost, undefined)
   assert.ok(captive.last.actors.some(([id]) => id === captive.actor.id))
+})
+
+test('festival supports two teacher picks, duplicate rejection and map restoration', async (t) => {
+  const { open } = await setup(t)
+  const host = await open()
+  host.send('create', { pin: process.env.TEACHER_PIN })
+  const { code } = await host.next('room')
+  const students = []
+  for (const name of ['봄', '여름', '가을']) {
+    const player = await open()
+    students.push(player)
+    player.send('join', { code, name })
+    await player.next('room')
+  }
+  const setting = (key, value, slot) => host.send('settings', { key, value, slot })
+  setting('map', 'festival')
+  const lobby = await host.next('room', (m) => m.festival)
+  assert.equal(lobby.indoor, false)
+  setting('mode', 'rescue')
+  assert.equal((await host.next('room', (m) => m.mode === 'rescue')).festival, false)
+  setting('mode', 'infection')
+  const restored = await host.next('room', (m) => m.mode === 'infection')
+  assert.equal(restored.festival, true)
+  const [first, , last] = lobby.roster
+  setting('hunterCount', 2)
+  setting('selected', last.id, 0)
+  setting('selected', last.id, 1)
+  await host.next('notice')
+  setting('selected', first.id, 1)
+  const pinned = await host.next('room', (m) => m.selectedIds[1] === first.id)
+  assert.deepEqual(pinned.selectedIds, [last.id, first.id])
+  const roles = students.map((p) => p.next('room', (m) => m.phase === 'play'))
+  host.send('start')
+  const started = await Promise.all(roles)
+  assert.deepEqual(started.map((m) => m.role), ['find', 'hide', 'find'])
+  assert.ok(started.every((m) => m.festival && !m.selectedIds))
+})
+
+test('festival and rescue maps keep every lane connected around solid cover', () => {
+  for (const cover of [festival, island]) {
+    const free = new Set()
+    for (let x = -250; x <= 1050; x += 5)
+      for (let y = -100; y <= 650; y += 5)
+        if (cover.every(([u, v, r]) => (x-u)**2 + (y-v)**2 >= (r+18)**2))
+          free.add(x * 1000 + y)
+    const queue = [free.values().next().value]
+    free.delete(queue[0])
+    for (const p of queue)
+      for (const d of [5, -5, 5000, -5000])
+        if (free.delete(p+d)) queue.push(p+d)
+    assert.equal(free.size, 0)
+  }
+  assert.ok(scan({ festival: true, x: 376, y: 450 }, [{x: 400, y: 128}], 0, 0.12).blocked)
+  assert.equal(island.filter((p) => p[4] === 'stripe').length, 12)
+})
+
+test('festival is available for solo ghost-free practice in both roles', async (t) => {
+  const { open } = await setup(t)
+  for (const role of ['find', 'hide']) {
+    const p = await open()
+    p.send('solo', { map: 'festival', role })
+    const room = await p.next('room', (m) => m.phase === 'play')
+    assert.equal(room.festival, true)
+    assert.equal(room.role, role)
+    assert.equal((await p.next('frame')).ghost, undefined)
+  }
+})
+
+test('a teacher can pin five detectives, leaving a vacancy on departure', async (t) => {
+  const { open } = await setup(t)
+  const host = await open()
+  host.send('create', { pin: process.env.TEACHER_PIN })
+  const { code } = await host.next('room')
+  const students = []
+  for (let i = 0; i < 7; i++) {
+    const player = await open()
+    students.push(player)
+    player.send('join', { code, name: '학생' + i })
+    await player.next('room')
+  }
+  host.send('settings', { key: 'hunterCount', value: 5 })
+  const lobby = await host.next('room', (m) => m.hunterCount === 5)
+  const ids = lobby.roster.slice(0, 5).map((p) => p.id)
+  ids.forEach((value, slot) => host.send('settings', { key: 'selected', slot, value }))
+  const ready = await host.next('room', (m) => m.selectedIds.every(Boolean))
+  assert.deepEqual(ready.selectedIds, ids)
+  students[2].send('leave')
+  const after = await host.next('room', (m) => m.roster.length === 6)
+  assert.deepEqual(after.selectedIds, [ids[0], ids[1], null, ids[3], ids[4]])
+  host.send('start')
+  const playing = await host.next('room', (m) => m.phase === 'play')
+  assert.equal(new Set(playing.detectives).size, 5)
+  for (const i of [0,1,3,4]) assert.ok(playing.detectives.includes('학생' + i))
 })

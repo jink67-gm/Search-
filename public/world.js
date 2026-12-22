@@ -4,7 +4,7 @@ import { elevation, walls, halls, clearance, visible, halfWidth, halfDepth } fro
 import * as T from 'three'
 import { RoundedBoxGeometry } from './rounded.js'
 import {
-  zones, island, pads, padRadius, islandCamera,
+  zones, island, festival, pads, padRadius, islandCamera,
   aimCamera,
   scan,
   moves,
@@ -937,6 +937,101 @@ function createReels(template) {
     },
   }
 }
+function lanternGarden(scene) {
+  const { box, cyl, ball, bake } = part(scene)
+  const tile = 0x24365b, jade = 0x138581, wood = 0x792f41
+  const lights = part(scene)
+  const silk = [0xff7061, 0xffdc76, 0x77fff0, 0xffa2ba]
+  function lantern(x, y, z, i) {
+    lights.ball(silk[i % 4], x, y, z, 0.34, 0.44, 0.34)
+    for (const dir of [-1, 1]) cyl(wood, x, y + dir * 0.39, z, 0.18, 0.1)
+    cyl(gold, x, y - 0.56, z, 0.045, 0.24)
+  }
+  box(0x163f57, 0, -0.38, 0, 150, 0.5, 120)
+  box(0x246665, 0, -0.13, 0, 68, 0.25, 40)
+  // Broad stone promenades and a shorter diagonal path through the grove.
+  for (let x = -33; x <= 33; x += 2)
+    for (let z = -19; z <= 19; z += 2) {
+      const main = Math.abs(x) < 4 || Math.abs(z - 0.38*x) < 3
+      if (main || Math.abs(Math.abs(z)-11) < 3 || Math.abs(Math.abs(x)-21) < 3)
+        box(main ? 0x7c7790 : 0x446479, x, -0.04, z, 1.96, 0.1, 1.96)
+    }
+  for (const s of [-1, 1]) {
+    box(0xd79968, s*3.85, 0.022, 0, 0.15, 0.02, 40)
+    for (let j = 0; j < 2; j++) {
+      const length = j ? 20 : 34
+      for (let i = -length; i <= length; i += 2) {
+        const x = j ? s*34 : i, z = j ? i : s*20
+        cyl(wood, x, 0.66, z, 0.12, 1.35)
+        ball(gold, x, 1.39, z, 0.15)
+        if (i % 6 === 0) lantern(x, 1.78, z, i+36)
+        const h = 4 + 4*Math.cos(i*3.7)**2
+        cyl(0x214659, x*1.29, h/2-1, z*1.45, 3.8, h, 0.04, 7)
+      }
+      for (const y of [0.48, 1.12])
+        box(0xc64942, j ? s*34 : 0, y, j ? 0 : s*20, j ? 0.14 : 68, 0.15, j ? 40 : 0.14)
+    }
+  }
+  for (const [ix, iz, r, height, kind] of festival) {
+    const x = X(ix), z = Z(iz), w = r/20, h = height/20
+    cyl(tile, x, 0.24, z, w, 0.48, 1, 16)
+    if (kind === 'bamboo') {
+      cyl(0x0e6055, x, 1.42, z, w, 2.5)
+      for (let i = 0; i < 12; i++) {
+        const a = Math.PI*i/6, u = x+0.91*w*Math.sin(a), v = z+0.91*w*Math.cos(a)
+        const top = 3.8 + Math.cos(i*4)*0.85
+        cyl(i%2 ? 0x48a97c : 0x2c885f, u, top/2, v, 0.17, top, 0.8, 7)
+        for (const y of [1, 2.3, 3]) cyl(0x9cc663, u, y, v, 0.18, 0.075)
+        ball(0x299679, u, top, v, 0.68, 0.38, 0.68, 7)
+      }
+    } else if (kind === 'drum') {
+      cyl(0xd44b39, x, h/2, z, w, h-0.2)
+      for (const y of [0.35, h-0.32]) cyl(gold,x,y,z,w+0.04,0.2)
+      cyl(cream, x, h-0.1, z, w, 0.2)
+      for (let i=0; i<16; i++)
+        ball(gold, x+w*Math.sin(i*Math.PI/8), h-0.66, z+w*Math.cos(i*Math.PI/8), 0.11)
+    } else {
+      const tower = kind === 'tower'
+      for (let k=0; k < (tower ? 2 : 1); k++) {
+        const y = k ? 4.1 : 0, width = w - k*1.2
+        cyl(wood, x, y+1.7, z, width, 2.9, 1, 8)
+        lights.cyl(tower ? 0xffb953 : 0xffdf99, x, y+1.85, z, width+0.02, 1.5, 1, 8)
+        for (let i=0; i<8; i++) {
+          const a = i*Math.PI/4, dx = Math.sin(a), dz = Math.cos(a)
+          cyl(0xad343b, x+width*dx, y+1.7, z+width*dz, 0.145, 3.2)
+          lantern(x+(width+0.38)*dx, y+2.64, z+(width+0.38)*dz, i+k)
+        }
+        cyl(jade, x, y+3.29, z, width+0.62, 0.25, 1, 8)
+        cyl(tile, x, y+3.86, z, width+0.71, 1, 0.36, 8)
+        cyl(gold, x, y+4.38, z, width*0.36, 0.12, 1, 8)
+        ball(gold, x, y+4.6, z, 0.21)
+      }
+    }
+  }
+  for (const z of [-16,-6,6,16]) {
+    for (let i=-16; i<=16; i++) {
+      const y = 6.3 + Math.cos(i*Math.PI/8)
+      box(wood, i*2, y, z, 2.1, 0.06, 0.06).z = -0.19*Math.sin(i*Math.PI/8)
+      lantern(i*2, y-0.46, z, i+16)
+    }
+  }
+  const group = bake()
+  const glow = lights.bake()
+  glow.children[0].material = new T.MeshBasicMaterial({ vertexColors: true })
+  glow.children[0].castShadow = false
+  group.add(glow)
+  const moon = new T.Mesh(new T.SphereGeometry(6, 32, 16),
+    new T.MeshBasicMaterial({color: 0xffefbe, fog: false}))
+  moon.position.set(-32, 21, -86)
+  group.add(moon)
+  const stars = []
+  for (let i=0; i<480; i++) stars.push(88*Math.sin(i*2.4), 6+(i*37)%70, 88*Math.cos(i*2.4))
+  const sky = new T.BufferGeometry()
+  sky.setAttribute('position', new T.Float32BufferAttribute(stars, 3))
+  group.add(new T.Points(sky, new T.PointsMaterial({color: 0xfff8dc, size: 0.4, fog: false})))
+  return group
+}
+
 function candyIsland(scene, template) {
   const { box, cyl, ball, bake } = part(scene)
   const mint = 0x00d6ac, berry = 0xe94574, grape = 0x664889
@@ -962,8 +1057,15 @@ function candyIsland(scene, template) {
       for (let i = 0; i < 2; i++)
         box(cream, side * (3.8 + i * 2), 0.026, z, 1, 0.024, 0.35)
   }
-  for (const [ix, iy, r, height] of island.slice(1)) {
+  for (const [ix, iy, r, height, kind] of island.slice(1)) {
     const x = X(ix), z = Z(iy), w = r / 20, h = height / 20
+    if (kind === 'stripe') {
+      for (let i = 0; i < 8; i++)
+        cyl(i % 2 ? cream : berry, x, h*(i+0.5)/8, z, w, h/8)
+      cyl(grape, x, h, z, w+0.04, 0.16)
+      ball(mint, x, h+0.08, z, w*0.92, 0.42, w*0.92)
+      continue
+    }
     const icing = [0xff7799, 0x79dbce, 0xbfa2fe, 0xffad42][(ix+iy*3)%4]
     cyl(0xd58a52, x, h/2, z, w, h, 1, 24)
     for (const f of [0.2, 0.5, 0.82])
@@ -1490,7 +1592,7 @@ export function createWorld(canvas, send, sensitivity) {
   const plaza = new T.Group()
   scene.add(plaza)
   town(plaza)
-  let building, station, candy
+  let building, station, candy, garden
   // The town and plaza cast static shadows. Characters use contact shadows.
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
@@ -1701,13 +1803,16 @@ export function createWorld(canvas, send, sensitivity) {
     if (orbital && !station) station = spaceport(scene, part)
     if (station) station.visible = orbital
     if (building) building.visible = indoor && !orbital
-    scene.background = orbital ? new T.Color(0x111639) : null
-    scene.fog.color.set(orbital ? 0x454478 : 0xbceaff)
+    const night = !!state?.festival
+    if (night && !garden) garden = lanternGarden(scene)
+    if (garden) garden.visible = night
+    scene.background = night ? new T.Color(0x191947) : orbital ? new T.Color(0x111639) : null
+    scene.fog.color.set(night ? 0x383364 : orbital ? 0x454478 : 0xbceaff)
     const rescue = state?.mode === 'rescue'
     if (rescue && !candy) candy = candyIsland(scene, pawn)
     if (candy) candy.visible = rescue
-    plaza.visible = !indoor && !rescue
-    scene.fog.density = indoor ? 0.012 : 0.024
+    plaza.visible = !indoor && !rescue && !night
+    scene.fog.density = night ? 0.018 : indoor ? 0.012 : 0.024
     sun.castShadow = !indoor
     renderer.shadowMap.needsUpdate = true
     wasMoving = false
@@ -2033,7 +2138,7 @@ export function createWorld(canvas, send, sensitivity) {
           c.fillRect(u-2, v-6, 4, 12)
         }
       }
-      for (const [x, y, r] of active.mode === 'rescue' ? island : zones) {
+      for (const [x, y, r] of active.festival ? festival : active.mode === 'rescue' ? island : zones) {
         c.beginPath()
         c.arc(
           100 + X(x) * scale,
@@ -2144,6 +2249,7 @@ export function createWorld(canvas, send, sensitivity) {
       const h = {
         indoor: active.indoor,
         rescue: active.mode === 'rescue',
+        festival: active.festival,
         station: active.station,
         x: 400 + pos.x * 20,
         y: 274 + pos.z * 20,
@@ -2175,12 +2281,12 @@ export function createWorld(canvas, send, sensitivity) {
             distance * 20,
             6,
           ) / 20
-      if (active.mode === 'rescue')
-        distance *= islandCamera(400 + 20 * pos.x, 274 + 20 * pos.z, s * distance * 20, c * distance * 20)
+      if (active.mode === 'rescue' || active.festival)
+        distance *= islandCamera(400 + 20 * pos.x, 274 + 20 * pos.z, s * distance * 20, c * distance * 20, active.festival ? festival : island)
       // Lift the camera smoothly when the fountain is between it and the player.
       const along = -(pos.x * s + pos.z * c),
         across = Math.abs(pos.x * c - pos.z * s)
-      const lift = active.indoor || active.mode === 'rescue'
+      const lift = active.indoor || active.festival || active.mode === 'rescue'
         ? 0
         : (1 - T.MathUtils.smoothstep(across, 0.6, 2)) *
           T.MathUtils.smoothstep(along, 1, 3) *
@@ -2217,7 +2323,7 @@ export function createWorld(canvas, send, sensitivity) {
     // Only hide the camera's own avatar. Depth testing handles passing NPCs.
     own.children[1].visible =
       active.role !== 'find' ||
-      (!active.indoor && active.mode !== 'rescue') ||
+      (!active.indoor && !active.festival && active.mode !== 'rescue') ||
       camera.position.distanceTo(own.position) >= 3.85
     root.visible = !!data.carrot && !!follow?.visible
     if (root.visible) {

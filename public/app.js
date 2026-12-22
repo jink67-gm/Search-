@@ -147,7 +147,7 @@ $('#solo').onclick = () => {
       <button data-role="hide">숨는 친구</button>
     </div>
     <p id="practiceTip" aria-live="polite"></p>
-    <div class="stack"><button class="gold" id="museum">별빛 쇼핑몰 · 실내 탐험</button><button id="station">우주 정거장 · 가속 통로</button><button id="tutorial">구름마을 광장 · 튜토리얼</button></div>`)
+    <div class="stack"><button class="gold" id="museum">별빛 쇼핑몰 · 실내 탐험</button><button id="station">우주 정거장 · 가속 통로</button><button id="festival">달빛 등불축제 · 대나무 숲</button><button id="tutorial">구름마을 광장 · 튜토리얼</button></div>`)
   let role
   const choices = content.querySelectorAll('[data-role]')
   function select(value) {
@@ -166,6 +166,7 @@ $('#solo').onclick = () => {
       cue('tap')
     }
   $('#tutorial').onclick = () => connect({ cmd: 'solo', role })
+  $('#festival').onclick = () => connect({ cmd: 'solo', role, map: 'festival' })
   $('#station').onclick = () => connect({ cmd: 'solo', role, map: 'station' })
   $('#museum').onclick = () => connect({ cmd: 'solo', role, map: 'museum' })
 }
@@ -360,7 +361,7 @@ function teacherLobby() {
     names,
     limit,
     locked,
-    selected,
+    selectedIds,
     indoor,
     duration,
     teacherPlays,
@@ -412,24 +413,17 @@ function teacherLobby() {
       .join('')
     if (sel.innerHTML !== html) sel.innerHTML = html
     sel.value = String(value)
-    sel.onchange = () =>
-      change(
-        id,
-        id === 'selected'
-          ? sel.value || null
-          : id === 'map' || id === 'mode'
-            ? sel.value
-            : Number(sel.value),
-      )
+    sel.onchange = () => change(id, ['map', 'mode'].includes(id) ? sel.value : Number(sel.value))
   }
   options(
     'map',
     rescue ? [['island', '캔디섬 · 구출 전용']] : [
       ['museum', '별빛 쇼핑몰'],
       ['station', '우주 정거장'],
+      ['festival', '달빛 등불축제'],
       ['tutorial', '구름마을 광장'],
     ],
-    rescue ? 'island' : state.station ? 'station' : indoor ? 'museum' : 'tutorial',
+    rescue ? 'island' : state.festival ? 'festival' : state.station ? 'station' : indoor ? 'museum' : 'tutorial',
   )
   $('#map').disabled = rescue
   options(
@@ -451,15 +445,23 @@ function teacherLobby() {
     (state.mode === 'infection' ? [1, 2] : [1, 2, 3, 4, 5]).map((n) => [n, n + '명']),
     state.hunterCount,
   )
-  options(
-    'selected',
-    [
-      ['', '무작위 · 새 술래 우선'],
-      ...(teacherPlays ? [['teacher', '선생님 (나)']] : []),
-      ...people.map((q) => [q.id, q.name]),
-    ],
-    selected ?? '',
-  )
+  const slots = $('#hunterSlots')
+  const candidates = [
+    ...(teacherPlays ? [['teacher', '선생님 (나)']] : []),
+    ...people.map((q) => [q.id, q.name]),
+  ]
+  if (slots.children.length !== state.hunterCount) {
+    slots.innerHTML = selectedIds.map((_, i) =>
+      '<label>술래 ' + (i + 1) + '<select id="selected' + i + '"></select></label>'
+    ).join('')
+  }
+  selectedIds.forEach((current, slot) => {
+    const id = 'selected' + slot
+    const available = candidates.filter(([k]) => k === current || !selectedIds.includes(k))
+    options(id, [['', '무작위 · 새 술래 우선'], ...available], current ?? '')
+    const select = $('#' + id)
+    select.onchange = () => send('settings', { key: 'selected', slot, value: select.value || null })
+  })
   roster()
 }
 function teacherPanel(out) {
@@ -475,7 +477,7 @@ function teacherPanel(out) {
  <label>제한 시간<select id="duration"></select></label>
  <label>학생 정원<select id="limit"></select></label>
  <label>술래 수<select id="hunterCount"></select></label>
- <label>술래 1명 지정<select id="selected"></select></label>
+ <div id="hunterSlots"></div>
  </section><section><div class="deskHead"><h3 id="joinedCount"></h3><button id="lock"></button></div><div id="students"></div></section></div>
  <div class="deskHead"><span id="status" role="status"></span><button id="start" class="gold">게임 시작</button></div></section>`
   $('#copy').onclick = copyInvite
@@ -495,7 +497,7 @@ function render() {
   if (phase === 'lobby') {
     if (host) teacherPanel(out)
     else
-      room.innerHTML = `<section class="panel stack"><div>${state.mode === 'infection' ? '감염 술래잡기 · 잡히면 5초 뒤 술래가 돼요!<br>' : ''}${state.mode === 'rescue' ? '구출 작전 · 캔디섬' : state.station ? '우주 정거장' : state.indoor ? '별빛 쇼핑몰' : '구름마을 광장'} · ${durationLabel(state.duration)} · 술래 ${state.hunterCount}명</div><div id="code">${code}</div>
+      room.innerHTML = `<section class="panel stack"><div>${state.mode === 'infection' ? '감염 술래잡기 · 잡히면 5초 뒤 술래가 돼요!<br>' : ''}${state.mode === 'rescue' ? '구출 작전 · 캔디섬' : state.festival ? '달빛 등불축제' : state.station ? '우주 정거장' : state.indoor ? '별빛 쇼핑몰' : '구름마을 광장'} · ${durationLabel(state.duration)} · 술래 ${state.hunterCount}명</div><div id="code">${code}</div>
  <div>${state.teacherPlays ? '선생님도 함께해요!' : '선생님은 관전해요.'}</div>
  <div>참가한 친구 · ${names.length} / ${state.limit}</div><div class="list">${names.map((n) => '<span>' + n + '</span>').join('')}</div>
  <p>선생님이 시작할 때까지 기다려 주세요.</p>${out}</section>`
@@ -619,6 +621,8 @@ function update() {
   const [, x, y] = frame.actors.find((a) => a[0] === state.me) ?? frame.hunter
   $('#area').textContent = state.mode === 'rescue'
     ? x < 180 ? '서쪽 케이크길' : x > 620 ? '동쪽 케이크길' : '캔디 감옥'
+    : state.festival
+    ? x < 100 ? '서쪽 대숲길' : x > 700 ? '동쪽 대숲길' : y < 90 ? '북문 야시장' : y > 458 ? '남문 야시장' : '달빛 누각'
     : state.indoor
     ? state.station ? stationArea((x - 400) / 20, (y - 274) / 20) : area(x, y)
     : x < 0
@@ -691,7 +695,7 @@ function update() {
           : mouseLook && !locked
             ? '화면 클릭으로 조준 시작 · F 확대'
             : '클릭 또는 스페이스로 스캔 · F 확대'
-  if (!freePractice && state.solo && !state.indoor && !frame.cooldown) {
+  if (!freePractice && state.solo && !state.indoor && !state.festival && !frame.cooldown) {
     info =
       frame.seconds > 142
         ? '① WASD, 방향키 또는 스틱으로 이동해 봐!'

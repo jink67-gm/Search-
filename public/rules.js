@@ -23,6 +23,10 @@ export const island = [
     [400 + side * 355, 274, 59, 70],
     [400 + side * 560, 274, 46, 64],
     ...[-1, 1].flatMap((end) => [
+      // Staggered candy columns screen the two approaches and outer loops.
+      [400 + side * 245, 274 + end * (side === end ? 94 : 108), 33, 66, 'stripe'],
+      [400 + side * 135, 274 + end * 293, 32, 59, 'stripe'],
+      [400 + side * 536, 274 + end * 124, 31, 66, 'stripe'],
       [400 + side * 108, 274 + end * 162, 37, 58],
       [400 + side * 260, 274 + end * 245, 53, 64],
       [400 + side * 410, 274 + end * 165, 39, 58],
@@ -31,6 +35,33 @@ export const island = [
   ]),
   [400, -14, 51, 64], [400, 562, 51, 64],
 ]
+
+// Lantern festival: central drum tower, a pair of winding bamboo lanes
+// and a market loop. Coordinates are metres relative to the plaza centre.
+export const festival = [
+  [400, 274, 72, 148, 'tower'],
+  ...[-1, 1].flatMap((s) => [
+    [9, 0, 2, 'drum'],
+    [18, -2, 2.5, 'market'],
+    [27, 3, 1.8, 'bamboo'],
+    [5, 14, 2.2, 'market'],
+    [15, 12, 1.7, 'bamboo'],
+    [24, 13, 2.5, 'market'],
+    [3, -8, 1.5, 'bamboo'],
+    [11, -10, 2, 'market'],
+    [21, -11, 1.8, 'bamboo'],
+    [29, -8, 1.9, 'drum'],
+    [12, 6, 1.6, 'bamboo'],
+    [21, 6, 1.8, 'drum'],
+  ].map(([x, z, r, kind]) => [
+    400 + s * x * 20, 274 + s * z * 20, Math.round(r * 20),
+    kind === 'market' ? 84 : kind === 'bamboo' ? 94 : 61, kind,
+  ])),
+]
+
+export function outdoorZones(a) {
+  return a.festival ? festival : a.rescue ? island : zones
+}
 
 export const radius = 440
 export const motionDurationMs = 2250
@@ -80,7 +111,7 @@ export function constrain(a, pad = 18) {
   if (a.indoor) return inside(a, pad)
   a.x = Math.min(1058, Math.max(-258, a.x))
   a.y = Math.min(652, Math.max(-104, a.y))
-  for (const [x, y, r] of a.rescue ? island : zones) {
+  for (const [x, y, r] of outdoorZones(a)) {
     const dx = a.x - x || 0.01,
       dy = a.y - y,
       d = Math.hypot(dx, dy)
@@ -93,11 +124,11 @@ export function constrain(a, pad = 18) {
 }
 
 // Fraction of a camera boom that fits before the first circular wall.
-export function islandCamera(x, y, dx, dy) {
+export function islandCamera(x, y, dx, dy, cover = island) {
   const length = Math.hypot(dx, dy)
   if (!length) return 1
   let limit = length
-  for (const [cx, cy, r] of island) {
+  for (const [cx, cy, r] of cover) {
     const along = ((cx - x) * dx + (cy - y) * dy) / length
     const side = ((cx - x) * dy - (cy - y) * dx) / length
     if (along <= 0 || Math.abs(side) >= r + 7) continue
@@ -113,7 +144,7 @@ export function aimCamera(h, yaw) {
     c = Math.cos(yaw)
   const x = 90 * s + 24 * c,
     y = 90 * c - 24 * s
-  const f = h.rescue ? islandCamera(h.x, h.y, x, y) : h.indoor ? clearance(h, x, y, 1, 6) : 1
+  const f = h.rescue || h.festival ? islandCamera(h.x, h.y, x, y, outdoorZones(h)) : h.indoor ? clearance(h, x, y, 1, 6) : 1
   return { station: h.station, x: h.x + x * f, y: h.y + y * f, dx: -s, dy: -c, f }
 }
 export function scan(h, actors, yaw, pitch) {
@@ -164,7 +195,7 @@ export function scan(h, actors, yaw, pitch) {
     blocked = end < distance
     distance = end
   } else
-    for (const [x, y, r, height] of h.rescue ? island : zones)
+    for (const [x, y, r, height] of outdoorZones(h))
       intersect(x, y, r, height ?? 30, null)
   for (const a of actors)
     if (

@@ -10,7 +10,7 @@ import {
   bunnyJumpMs,
   bigMotionMs,
   rapidIntervalMs,
-  zones, island, pads, padRadius,
+  outdoorZones, pads, padRadius,
 } from './public/rules.js'
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
@@ -88,7 +88,7 @@ function sync(r) {
       teacherPlays: r.teacherPlays,
       solo: r.solo,
       indoor: r.indoor,
-      station: r.station,
+      station: r.station, festival: r.festival,
       phase: r.phase,
       limit: r.limit,
       duration: r.duration,
@@ -97,7 +97,8 @@ function sync(r) {
         p === r.host
           ? r.players.map((q) => ({ name: q.name, id: q.id, online: !!q.ws }))
           : undefined,
-      selected: p === r.host ? r.selected : undefined,
+      selected: p === r.host ? r.selectedIds[0] ?? null : undefined,
+      selectedIds: p === r.host ? r.selectedIds : undefined,
       names: r.players.map((q) => q.name),
       hunterCount: r.hunterCount,
       mode: r.mode,
@@ -154,7 +155,7 @@ function leave(p, kicked = false) {
   if (!r) return
   if (r.host === p) return closeRoom(r)
   p.room = null
-  if (r.selected === p.id) r.selected = null
+  r.selectedIds = r.selectedIds.map((id) => id === p.id ? null : id)
   r.players = r.players.filter((q) => q !== p)
   if (r.phase === 'play') {
     if (p.hunter) {
@@ -214,7 +215,7 @@ function carrot(a) {
     a.x < 400 ? randomInt(650, 1030) : randomInt(-230, 150),
     randomInt(-80, 630),
   ]
-  const goal = constrain({ x, y, rescue: a.rescue }, 25)
+  const goal = constrain({ x, y, rescue: a.rescue, festival: a.festival }, 25)
   return [goal.x, goal.y]
 }
 // Keep the deadline clock for carrots and calm. While held, pause filling
@@ -272,8 +273,8 @@ function start(r) {
   if (rescue && playing.length < r.hunterCount + 2)
     return notice(r.host, '구출 작전에는 숨는 친구가 두 명 이상 필요해요.')
   const bots = r.solo && !r.freePractice
-  const pinned = playing.find((q) => q.id === r.selected)
-  r.detectives = bots ? [r.host] : pinned ? [pinned] : []
+  const pinned = r.selectedIds.map((id) => playing.find((q) => q.id === id)).filter(Boolean)
+  r.detectives = bots ? [r.host] : pinned
   while (!r.solo && r.detectives.length < r.hunterCount) {
     const pool = playing.filter((q) => !r.detectives.includes(q))
     const fresh = pool.filter((q) => !r.last?.includes(q.id))
@@ -284,6 +285,8 @@ function start(r) {
   for (const [i, p] of r.detectives.entries()) {
     const { x, y } = rescue
       ? { x: [35, 765, 135, 665, 85][i], y: 595 }
+      : r.festival
+      ? { x: [400, 200, 600, 60, 740][i], y: 602 }
       : !r.indoor
       ? { x: [400, 160, 640, 270, 530][i], y: 439 }
       : i
@@ -292,7 +295,7 @@ function start(r) {
     p.hunter = {
       id: -1 - i, rescue,
       indoor: r.indoor,
-      station: r.station,
+      station: r.station, festival: r.festival,
       x,
       y,
       tx: x,
@@ -328,7 +331,7 @@ function start(r) {
   const cols = Math.ceil(Math.sqrt(count * 1.6))
   r.actors = spots.map((id) => {
     const a = {
-      id, rescue,
+      id, rescue, festival: r.festival,
       x: Math.round(-270 + (((id % cols) + 0.5) * 1340) / cols),
       y: Math.round(
         -115 + ((Math.floor(id / cols) + 0.5) * 778) / Math.ceil(count / cols),
@@ -475,7 +478,7 @@ export function tick(r, now) {
     const dist = Math.hypot(dx, dy)
     // Steer toward a tangent when a long walk would run into a planter.
     if (!a.indoor && dist > 52)
-      for (const [x, y, r] of a.rescue ? island : zones) {
+      for (const [x, y, r] of outdoorZones(a)) {
         const vx = x - a.x,
           vy = y - a.y
         const forward = (vx * dx + vy * dy) / dist
@@ -649,13 +652,14 @@ export function handle(ws, m, ip) {
         limit: 30,
         duration: solo ? null : 240,
         locked: false,
-        selected: null,
+        selectedIds: [null],
         hunterCount: 1,
         mode: 'classic',
         solo,
         freePractice: solo && m.role === 'hide',
         indoor: !solo || m.map === 'museum' || m.map === 'station',
         station: solo && m.map === 'station',
+        festival: solo && m.map === 'festival',
         phase: 'lobby',
       }
       rooms.set(code, r)
@@ -717,6 +721,7 @@ export function handle(ws, m, ip) {
     }
     if (!r.solo && m.cmd === 'settings' && r.phase === 'lobby') {
       const { key, value } = m
+      const slot = m.slot ?? 0
       const valid =
         (key === 'duration' &&
           [60, 120, 150, 180, 240, 300, 420, 600].includes(value)) ||
@@ -730,25 +735,31 @@ export function handle(ws, m, ip) {
           value >= 1 &&
           value <= (r.mode === 'infection' ? 2 : 5)) ||
         (key === 'teacherPlays' && typeof value === 'boolean') ||
-        (key === 'map' && ['station', 'museum', 'tutorial'].includes(value)) ||
+        (key === 'map' && ['station', 'museum', 'tutorial', 'festival'].includes(value)) ||
         (key === 'indoor' && typeof value === 'boolean') ||
         (key === 'locked' && typeof value === 'boolean') ||
-        (key === 'selected' &&
-          (value === null || participants(r).some((q) => q.id === value)))
+        (key === 'selected' && Number.isInteger(slot) && slot >= 0 && slot < r.hunterCount &&
+          (value === null || (participants(r).some((q) => q.id === value) &&
+            !r.selectedIds.some((id, i) => i !== slot && id === value))))
       if (!valid) return notice(p, '설정값을 확인해 주세요.')
       if (key === 'mode' && value !== r.mode) {
         if (value === 'rescue') {
-          r.savedMap = { indoor: r.indoor, station: r.station }
-          r.indoor = r.station = false
+          r.savedMap = { indoor: r.indoor, station: r.station, festival: r.festival }
+          r.indoor = r.station = r.festival = false
         } else if (r.mode === 'rescue') Object.assign(r, r.savedMap)
       }
       if (key === 'map' || key === 'indoor') {
         if (r.mode === 'rescue') return
         r.station = value === 'station'
-        r.indoor = key === 'map' ? value !== 'tutorial' : value
-      } else r[key] = value
+        r.festival = value === 'festival'
+        r.indoor = key === 'map' ? value === 'museum' || r.station : value
+      } else if (key === 'selected') r.selectedIds[slot] = value
+      else r[key] = value
       if (r.mode === 'infection') r.hunterCount = Math.min(2, r.hunterCount)
-      if (!r.teacherPlays && r.selected === r.host.id) r.selected = null
+      r.selectedIds = Array.from({ length: r.hunterCount }, (_, i) => {
+        const id = r.selectedIds[i]
+        return participants(r).some((q) => q.id === id) ? id : null
+      })
       return sync(r)
     }
     if (m.cmd === 'start') return start(r)
@@ -819,7 +830,7 @@ export function handle(ws, m, ip) {
         const { x, y, angle = 0 } = a
         player.hunter = {
           id: -6 - a.id, x, y, tx: x, ty: y, angle,
-          indoor: r.indoor, station: r.station,
+          indoor: r.indoor, station: r.station, festival: r.festival,
           readyAt: now + 5000, next: now + 5000, lastScan: 0,
         }
         delete player.actor
