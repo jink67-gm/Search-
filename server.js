@@ -10,7 +10,7 @@ import {
   bunnyJumpMs,
   bigMotionMs,
   rapidIntervalMs,
-  zones,
+  zones, island, pads, padRadius,
 } from './public/rules.js'
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
@@ -119,6 +119,7 @@ function finish(r, reason) {
   const survivors = r.actors.filter((a) => a.special && !a.caught && !a.auto)
   r.result = {
     reason,
+    rescues: r.rescues,
     champions: r.mode === 'infection' && reason.includes('시간')
       ? survivors.map((a) => a.name)
       : [],
@@ -131,6 +132,7 @@ function finish(r, reason) {
       .map((a) => ({
         name: a.name,
         found: !!a.caught,
+        saves: a.saves ?? 0,
         collected: a.collected,
         points:
           Math.floor(((a.caught || Date.now()) - r.started) / 1000) +
@@ -212,7 +214,7 @@ function carrot(a) {
     a.x < 400 ? randomInt(650, 1030) : randomInt(-230, 150),
     randomInt(-80, 630),
   ]
-  const goal = constrain({ x, y }, 25)
+  const goal = constrain({ x, y, rescue: a.rescue }, 25)
   return [goal.x, goal.y]
 }
 // Keep the deadline clock for carrots and calm. While held, pause filling
@@ -266,6 +268,9 @@ function start(r) {
     return notice(r.host, '연결 중인 학생을 기다리거나 내보내 주세요.')
   if (!r.solo && playing.length <= r.hunterCount)
     return notice(r.host, '숨는 친구가 한 명 이상 필요해요.')
+  const rescue = r.mode === 'rescue'
+  if (rescue && playing.length < r.hunterCount + 2)
+    return notice(r.host, '구출 작전에는 숨는 친구가 두 명 이상 필요해요.')
   const bots = r.solo && !r.freePractice
   const pinned = playing.find((q) => q.id === r.selected)
   r.detectives = bots ? [r.host] : pinned ? [pinned] : []
@@ -277,13 +282,15 @@ function start(r) {
   r.last = r.detectives.map((q) => q.id)
   const occupied = []
   for (const [i, p] of r.detectives.entries()) {
-    const { x, y } = !r.indoor
+    const { x, y } = rescue
+      ? { x: [35, 765, 135, 665, 85][i], y: 595 }
+      : !r.indoor
       ? { x: [400, 160, 640, 270, 530][i], y: 439 }
       : i
         ? freeSpot(r.station, occupied)
         : { x: 455, y: r.station ? 554 : 479 }
     p.hunter = {
-      id: -1 - i,
+      id: -1 - i, rescue,
       indoor: r.indoor,
       station: r.station,
       x,
@@ -309,6 +316,7 @@ function start(r) {
     nextSignal: Date.now() + 20000,
     signalEnd: 0,
     total: hidden.length,
+    rescues: 0,
     found: 0,
     miss: 0,
     end: r.freePractice
@@ -320,7 +328,7 @@ function start(r) {
   const cols = Math.ceil(Math.sqrt(count * 1.6))
   r.actors = spots.map((id) => {
     const a = {
-      id,
+      id, rescue,
       x: Math.round(-270 + (((id % cols) + 0.5) * 1340) / cols),
       y: Math.round(
         -115 + ((Math.floor(id / cols) + 0.5) * 778) / Math.ceil(count / cols),
@@ -409,13 +417,48 @@ function stopInputs(p, now) {
   const body = p.hunter ?? p.actor
   if (body) body.sprint = false
 }
+// Only connected runners can charge a pad. Both pads share one release queue.
+export function rescueTick(r, now) {
+  const waiting = r.actors.filter((a) => a.caught).sort((a, b) => a.caught - b.caught)
+  let helper
+  for (const p of group(r)) {
+    const a = p.actor
+    if (!a) continue
+    const pad = waiting.length && p.ws && !a.caught
+      ? pads.find(([x, y]) => Math.hypot(a.x - x, a.y - y) <= padRadius)
+      : null
+    if (pad !== a.pad) {
+      a.pad = pad
+      a.since = now
+    }
+    if (pad && now - a.since >= 2000) helper ??= a
+  }
+  if (!helper) return
+  const friend = waiting[0]
+  const x = helper.pad === pads[0] ? -90 : 890
+  const y = 274
+  Object.assign(friend, {
+    caught: 0, x, y, tx: x, ty: y, clue: now + friend.period,
+    until: 0, jumpAt: 0, perform: false, sprint: false, safeUntil: now + 4000,
+  })
+  if (!friend.locked && r.secondHalf) friend.chooseUntil = now + 5000
+  helper.saves = (helper.saves ?? 0) + 1
+  r.found--
+  r.rescues++
+  for (const p of group(r)) {
+    if (p.actor) p.actor.pad = null
+    notice(p, p.actor === friend ? '구출됐어요! 4초 동안 안전해요.' : '친구 한 명을 구출했어요!')
+  }
+}
+
 function tick(r, now) {
   if (r.end !== null && now >= r.end) return finish(r, '시간이 다 됐어요!')
+  if (r.mode === 'rescue') rescueTick(r, now)
   const alive = r.actors.filter((a) => !a.caught)
   if (!r.solo && !r.secondHalf && now >= (r.started + r.end) / 2) {
     r.secondHalf = true
-    for (const a of alive) {
-      if (!a.special) continue
+    for (const a of r.actors) {
+      if (!a.special || (a.caught && !a.rescue)) continue
       stopPerform(a, now)
       deal(a, true)
       // Allow time to see both cards even if the gauge is nearly full.
@@ -432,7 +475,7 @@ function tick(r, now) {
     const dist = Math.hypot(dx, dy)
     // Steer toward a tangent when a long walk would run into a planter.
     if (!a.indoor && dist > 52)
-      for (const [x, y, r] of zones) {
+      for (const [x, y, r] of a.rescue ? island : zones) {
         const vx = x - a.x,
           vy = y - a.y
         const forward = (vx * dx + vy * dy) / dist
@@ -531,6 +574,8 @@ function tick(r, now) {
     const beam = p.hunter ? p.hunter.beam : r.beam
     send(p, {
       type: 'frame',
+      rescueProgress: a?.pad ? Math.floor((now - a.since) / 20) : undefined,
+      safe: a?.safeUntil > now ? Math.ceil((a.safeUntil - now) / 1000) : undefined,
       actors: !a || a.caught ? view(focus) : actors,
       hunter: positions.find((row) => row[0] === focus?.id) ?? null,
       otherHunters: positions.filter((row) => row[0] !== focus.id),
@@ -674,7 +719,7 @@ export function handle(ws, m, ip) {
           Number.isInteger(value) &&
           value >= Math.max(2, r.players.length) &&
           value <= 30) ||
-        (key === 'mode' && ['classic', 'infection'].includes(value)) ||
+        (key === 'mode' && ['classic', 'infection', 'rescue'].includes(value)) ||
         (key === 'hunterCount' &&
           Number.isInteger(value) &&
           value >= 1 &&
@@ -686,7 +731,14 @@ export function handle(ws, m, ip) {
         (key === 'selected' &&
           (value === null || participants(r).some((q) => q.id === value)))
       if (!valid) return notice(p, '설정값을 확인해 주세요.')
+      if (key === 'mode' && value !== r.mode) {
+        if (value === 'rescue') {
+          r.savedMap = { indoor: r.indoor, station: r.station }
+          r.indoor = r.station = false
+        } else if (r.mode === 'rescue') Object.assign(r, r.savedMap)
+      }
       if (key === 'map' || key === 'indoor') {
+        if (r.mode === 'rescue') return
         r.station = value === 'station'
         r.indoor = key === 'map' ? value !== 'tutorial' : value
       } else r[key] = value
@@ -729,6 +781,7 @@ export function handle(ws, m, ip) {
       height,
       blocked,
     } = scan(p.hunter, r.actors, m.yaw, m.pitch)
+    if (a?.safeUntil > now) return notice(p, '구출 직후라 잠시 보호 중이에요.')
     p.hunter.lastScan = now
     r.beam = p.hunter.beam = {
       source: p.hunter.id,
@@ -743,6 +796,12 @@ export function handle(ws, m, ip) {
     if (!a) return notice(p, blocked ? '엄폐물에 막혔어요!' : '빗나갔어요!')
     if (a.special) {
       a.caught = now
+      if (a.rescue) {
+        stopPerform(a, now)
+        a.pad = null
+        a.x = a.tx = 400
+        a.y = a.ty = 274
+      }
       r.found++
       p.hunter.next = now + 500
       notice(p, '찾았다! ' + a.name)

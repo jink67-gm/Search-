@@ -4,7 +4,7 @@ import { elevation, walls, halls, clearance, visible, halfWidth, halfDepth } fro
 import * as T from 'three'
 import { RoundedBoxGeometry } from './rounded.js'
 import {
-  zones,
+  zones, island, pads, padRadius, islandCamera,
   aimCamera,
   scan,
   moves,
@@ -937,6 +937,78 @@ function createReels(template) {
     },
   }
 }
+function candyIsland(scene, template) {
+  const { box, cyl, ball, bake } = part(scene)
+  const mint = 0x00d6ac, berry = 0xe94574, grape = 0x664889
+  box(0x5acde5, 0, -0.7, 0, 240, 1, 240)
+  box(0xc28a52, 0, -0.45, 0, 69, 0.85, 41, 0.4)
+  box(0xffe3aa, 0, -0.1, 0, 68, 0.2, 40)
+  // Two frosting paths loop around the central candy jar.
+  for (const side of [-1, 1]) {
+    box(0xffb6af, 0, 0, side * 6.5, 66, 0.022, 4.8)
+    for (const x of [-24, -9, 9, 24])
+      box(0xffb6af, x, 0, side * 10, 3, 0.018, 19)
+    for (let i = -16; i <= 16; i++)
+      ball(i % 2 ? cream : berry, i * 2, 0, side * 20, 1, 0.72, 0.63)
+    for (let i = -9; i <= 9; i++)
+      ball(i % 2 ? cream : berry, side * 34, 0, i * 2, 0.64, 0.72, 1)
+  }
+  for (const [px, py] of pads) {
+    const x = X(px), z = Z(py)
+    cyl(grape, x, 0.04, z, padRadius / 20 + 0.2, 0.09, 1, 32)
+    cyl(mint, x, 0.09, z, padRadius / 20, 0.06, 1, 32)
+    for (const w of [0.65, 2.65]) box(cream, x, 0.13, z, w, 0.03, 3.3 - w)
+    for (const side of [-1, 1])
+      for (let i = 0; i < 2; i++)
+        box(cream, side * (3.8 + i * 2), 0.026, z, 1, 0.024, 0.35)
+  }
+  for (const [ix, iy, r, height] of island.slice(1)) {
+    const x = X(ix), z = Z(iy), w = r / 20, h = height / 20
+    const icing = [0xff7799, 0x79dbce, 0xbfa2fe, 0xffad42][(ix+iy*3)%4]
+    cyl(0xd58a52, x, h/2, z, w, h, 1, 24)
+    for (const f of [0.2, 0.5, 0.82])
+      cyl(cream, x, h*f, z, w+0.02, 0.18, 1, 24)
+    cyl(icing, x, h-0.25, z, w+0.07, 0.52, 1, 24)
+    for (let i = 0; i < 14; i++) {
+      const a = i * Math.PI / 7
+      ball(icing, x+w*Math.cos(a), h-0.44, z+w*Math.sin(a), 0.24, i%2 ? 0.25 : 0.52, 0.24)
+    }
+    ball(berry, x, h+0.28, z, 0.55)
+    cyl(0x55994b, x+0.1, h+0.9, z, 0.055, 0.7).z = -0.38
+  }
+  for (const y of [0.23, 3.88]) {
+    cyl(grape, 0, y, 0, 3.16, 0.48, 1, 32)
+    cyl(gold, 0, y, 0, 3.2, 0.14, 1, 32)
+  }
+  for (let i = 0; i < 20; i++) {
+    const a = Math.PI*i/10
+    cyl(i%2 ? cream : berry, 3*Math.cos(a), 2, 3*Math.sin(a), 0.105, 3.5)
+  }
+  cyl(berry, 0, 4.32, 0, 3.15, 0.54, 0.74, 32)
+  // A golden key above the roof is visible over the cake walls.
+  const keyRings = []
+  for (const angle of [0, Math.PI/2]) {
+    const ring = new T.Mesh(new T.TorusGeometry(0.68, 0.2, 8, 24), new T.MeshStandardMaterial({color:gold}))
+    ring.position.y = 6.6
+    ring.rotation.y = angle
+    // Added below after the static island is baked.
+    keyRings.push(ring)
+  }
+  cyl(gold, 0, 5.25, 0, 0.18, 1.5)
+  box(gold, 0.32, 4.9, 0, 0.89, 0.32, 0.32)
+  const group = bake()
+  group.add(...keyRings)
+  group.userData.captives = Array.from({length: 6}, (_, i) => {
+    const obj = template.clone(), angle = i * Math.PI / 3
+    obj.position.set(1.8*Math.sin(angle), 0.5, 1.8*Math.cos(angle))
+    obj.rotation.y = angle
+    obj.scale.setScalar(0.78)
+    group.add(obj)
+    return obj
+  })
+  return group
+}
+
 function town(scene) {
   const p = part(scene),
     { box, ball, cyl } = p
@@ -1398,7 +1470,7 @@ export function createWorld(canvas, send, sensitivity) {
   const plaza = new T.Group()
   scene.add(plaza)
   town(plaza)
-  let building, station
+  let building, station, candy
   // The town and plaza cast static shadows. Characters use contact shadows.
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
@@ -1586,7 +1658,10 @@ export function createWorld(canvas, send, sensitivity) {
     if (building) building.visible = indoor && !orbital
     scene.background = orbital ? new T.Color(0x111639) : null
     scene.fog.color.set(orbital ? 0x454478 : 0xbceaff)
-    plaza.visible = !indoor
+    const rescue = state?.mode === 'rescue'
+    if (rescue && !candy) candy = candyIsland(scene, pawn)
+    if (candy) candy.visible = rescue
+    plaza.visible = !indoor && !rescue
     scene.fog.density = indoor ? 0.012 : 0.024
     sun.castShadow = !indoor
     renderer.shadowMap.needsUpdate = true
@@ -1655,6 +1730,8 @@ export function createWorld(canvas, send, sensitivity) {
       burstStart = performance.now()
     }
     if (m.signal || m.choices?.[0] !== data?.choices?.[0]) releasePerform()
+    if (candy?.visible)
+      candy.userData.captives.forEach((obj, i) => { obj.visible = i < m.found })
     data = m
     const visible = new Set()
     for (const [id, x, z, act, angle, elapsed = 0, big = false] of m.hunter
@@ -1875,7 +1952,15 @@ export function createWorld(canvas, send, sensitivity) {
     if (!active.indoor) {
       // Faint outlines are fixed landmarks, never live targets.
       c.strokeStyle = '#a8c9e0aa'
-      for (const [x, y, r] of zones) {
+      if (active.mode === 'rescue') {
+        c.fillStyle = '#26ffc5'
+        for (const [x, y] of pads) {
+          const u = 100 + X(x)*scale, v = 58 + Z(y)*scale
+          c.fillRect(u-6, v-2, 12, 4)
+          c.fillRect(u-2, v-6, 4, 12)
+        }
+      }
+      for (const [x, y, r] of active.mode === 'rescue' ? island : zones) {
         c.beginPath()
         c.arc(
           100 + X(x) * scale,
@@ -1968,6 +2053,7 @@ export function createWorld(canvas, send, sensitivity) {
     if (active.role === 'find') {
       const h = {
         indoor: active.indoor,
+        rescue: active.mode === 'rescue',
         station: active.station,
         x: 400 + pos.x * 20,
         y: 274 + pos.z * 20,
@@ -1999,10 +2085,12 @@ export function createWorld(canvas, send, sensitivity) {
             distance * 20,
             6,
           ) / 20
+      if (active.mode === 'rescue')
+        distance *= islandCamera(400 + 20 * pos.x, 274 + 20 * pos.z, s * distance * 20, c * distance * 20)
       // Lift the camera smoothly when the fountain is between it and the player.
       const along = -(pos.x * s + pos.z * c),
         across = Math.abs(pos.x * c - pos.z * s)
-      const lift = active.indoor
+      const lift = active.indoor || active.mode === 'rescue'
         ? 0
         : (1 - T.MathUtils.smoothstep(across, 0.6, 2)) *
           T.MathUtils.smoothstep(along, 1, 3) *
@@ -2039,7 +2127,7 @@ export function createWorld(canvas, send, sensitivity) {
     // Only hide the camera's own avatar. Depth testing handles passing NPCs.
     own.children[1].visible =
       active.role !== 'find' ||
-      !active.indoor ||
+      (!active.indoor && active.mode !== 'rescue') ||
       camera.position.distanceTo(own.position) >= 3.85
     root.visible = !!data.carrot && !!follow?.visible
     if (root.visible) {

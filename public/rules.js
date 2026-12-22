@@ -13,6 +13,25 @@ export const zones = [
   [191, 379, 33],
   [609, 379, 33],
 ]
+// Candy island. All coordinates, including the two switches, use server units.
+export const pads = [[400, 144], [400, 404]]
+export const padRadius = 43
+export const island = [
+  [400, 274, 62, 83],
+  ...[-1, 1].flatMap((side) => [
+    [400 + side * 155, 274, 48, 64],
+    [400 + side * 355, 274, 59, 70],
+    [400 + side * 560, 274, 46, 64],
+    ...[-1, 1].flatMap((end) => [
+      [400 + side * 108, 274 + end * 162, 37, 58],
+      [400 + side * 260, 274 + end * 245, 53, 64],
+      [400 + side * 410, 274 + end * 165, 39, 58],
+      [400 + side * 557, 274 + end * 260, 49, 68],
+    ]),
+  ]),
+  [400, -14, 51, 64], [400, 562, 51, 64],
+]
+
 export const radius = 440
 export const motionDurationMs = 2250
 export const bunnyJumpMs = 1000
@@ -61,7 +80,7 @@ export function constrain(a, pad = 18) {
   if (a.indoor) return inside(a, pad)
   a.x = Math.min(1058, Math.max(-258, a.x))
   a.y = Math.min(652, Math.max(-104, a.y))
-  for (const [x, y, r] of zones) {
+  for (const [x, y, r] of a.rescue ? island : zones) {
     const dx = a.x - x || 0.01,
       dy = a.y - y,
       d = Math.hypot(dx, dy)
@@ -73,13 +92,28 @@ export function constrain(a, pad = 18) {
   return a
 }
 
+// Fraction of a camera boom that fits before the first circular wall.
+export function islandCamera(x, y, dx, dy) {
+  const length = Math.hypot(dx, dy)
+  if (!length) return 1
+  let limit = length
+  for (const [cx, cy, r] of island) {
+    const along = ((cx - x) * dx + (cy - y) * dy) / length
+    const side = ((cx - x) * dy - (cy - y) * dx) / length
+    if (along <= 0 || Math.abs(side) >= r + 7) continue
+    const near = along - Math.sqrt((r + 7) ** 2 - side ** 2)
+    limit = Math.min(limit, Math.max(0, near))
+  }
+  return limit / length
+}
+
 // Positions are in server units (20 per metre). Camera sits over the right shoulder.
 export function aimCamera(h, yaw) {
   const s = Math.sin(yaw),
     c = Math.cos(yaw)
   const x = 90 * s + 24 * c,
     y = 90 * c - 24 * s
-  const f = h.indoor ? clearance(h, x, y, 1, 6) : 1
+  const f = h.rescue ? islandCamera(h.x, h.y, x, y) : h.indoor ? clearance(h, x, y, 1, 6) : 1
   return { station: h.station, x: h.x + x * f, y: h.y + y * f, dx: -s, dy: -c, f }
 }
 export function scan(h, actors, yaw, pitch) {
@@ -130,7 +164,7 @@ export function scan(h, actors, yaw, pitch) {
     blocked = end < distance
     distance = end
   } else
-    for (const [x, y, r, height] of zones)
+    for (const [x, y, r, height] of h.rescue ? island : zones)
       intersect(x, y, r, height ?? 30, null)
   for (const a of actors)
     if (

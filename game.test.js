@@ -1,10 +1,10 @@
-import { propMotions, regularMotions, scan, separate, constrain } from './public/rules.js'
+import { islandCamera, pads, propMotions, regularMotions, scan, separate, constrain } from './public/rules.js'
 import { randomInt } from 'node:crypto'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { WebSocket } from 'ws'
-import { serve, deal, handle } from './server.js'
+import { serve, deal, handle, rescueTick } from './server.js'
 process.env.TEACHER_PIN = String(randomInt(1000, 10000))
 
 async function setup(t) {
@@ -814,4 +814,57 @@ test('infection switches teams and enforces the delay even during rapid scans', 
   room.end = now - 1
   handle({ user: player }, shot)
   assert.deepEqual(room.result.champions, ['다'])
+})
+
+test('rescue uses a dedicated island and restores the previous classroom map', async (t) => {
+  const { open } = await setup(t)
+  const host = await open()
+  host.send('create', { pin: process.env.TEACHER_PIN })
+  const { code } = await host.next('room')
+  host.send('settings', { key: 'map', value: 'station' })
+  await host.next('room', (m) => m.station)
+  host.send('settings', { key: 'mode', value: 'rescue' })
+  const room = await host.next('room', (m) => m.mode === 'rescue')
+  assert.equal(room.indoor, false)
+  assert.equal(room.station, false)
+  for (const name of ['하나', '두리', '세리']) {
+    const s = await open()
+    s.send('join', { code, name })
+    await s.next('room')
+    if (name === '두리') {
+      host.send('start')
+      await host.next('notice', (m) => m.text.includes('구출'))
+    }
+  }
+  host.send('start')
+  assert.equal((await host.next('frame')).total, 2)
+  host.send('stop')
+  await host.next('room', (m) => m.phase === 'end')
+  host.send('again')
+  await host.next('room', (m) => m.phase === 'lobby')
+  host.send('settings', { key: 'mode', value: 'classic' })
+  assert.equal((await host.next('room', (m) => m.mode === 'classic')).station, true)
+})
+
+test('both switches require uninterrupted time and only release one captive together', () => {
+  const helpers = pads.map(([x, y]) => ({ ws: {}, actor: { x, y } }))
+  const first = { caught: 100, period: 15000 }
+  const second = { caught: 300, period: 15000 }
+  const room = { host: {}, players: helpers, actors: [second, first], found: 2, rescues: 0 }
+  rescueTick(room, 500)
+  for (const p of helpers) p.actor.x += 90
+  rescueTick(room, 1600)
+  for (const p of helpers) p.actor.x -= 90
+  rescueTick(room, 1700)
+  rescueTick(room, 3699)
+  assert.equal(room.found, 2)
+  rescueTick(room, 3700)
+  assert.equal(first.caught, 0)
+  assert.equal(first.safeUntil, 7700)
+  assert.equal(second.caught, 300)
+  assert.equal(room.found, 1)
+  assert.equal(room.rescues, 1)
+  assert.equal(helpers[0].actor.saves, 1)
+  assert.ok(islandCamera(400, 174, 0, 100) < 0.4)
+  assert.ok(scan({x:376,y:415,rescue:true}, [{x:400,y:140}], 0, 0.14).blocked)
 })
