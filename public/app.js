@@ -659,15 +659,13 @@ function update() {
     : Math.floor(frame.seconds / 60) +
       ':' +
       String(frame.seconds % 60).padStart(2, '0')
-  $('#count').textContent = freePractice
-    ? '당근 ' + frame.collected + '개'
-    : (state.mode === 'rescue' ? '감옥 ' : '발견 ') +
-      frame.found +
-      ' / ' +
-      frame.total +
-      (state.role === 'hide'
-        ? ' · 당근 ' + frame.collected + '/5'
-        : ' · ' + frame.points + '점')
+  const count = $('#count')
+  count.hidden = freePractice
+  const status = state.mode === 'rescue'
+    ? '감옥 ' + frame.found + '명 · 남은 친구 ' + (frame.total - frame.found) + '명'
+    : '발견 ' + frame.found + ' / ' + frame.total
+  count.textContent = freePractice ? '' : status +
+    (state.role === 'hide' ? '' : ' · ' + frame.points + '점')
   const locked = !!document.pointerLockElement
   const mouseLook = world.canLock()
   $('#arena').classList.toggle('aimWalk', locked && state.role === 'hide' && !run.hidden)

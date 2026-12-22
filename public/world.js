@@ -976,36 +976,56 @@ function candyIsland(scene, template) {
     ball(berry, x, h+0.28, z, 0.55)
     cyl(0x55994b, x+0.1, h+0.9, z, 0.055, 0.7).z = -0.38
   }
-  for (const y of [0.23, 3.88]) {
+  const perFloor = 15
+  cyl(grape, 0, 2.33, 0, 3.16, 0.18, 1, 32)
+  cyl(gold, 0, 2.33, 0, 3.2, 0.07, 1, 32)
+  for (const y of [0.23, 4.43]) {
     cyl(grape, 0, y, 0, 3.16, 0.48, 1, 32)
     cyl(gold, 0, y, 0, 3.2, 0.14, 1, 32)
   }
-  for (let i = 0; i < 20; i++) {
-    const a = Math.PI*i/10
-    cyl(i%2 ? cream : berry, 3*Math.cos(a), 2, 3*Math.sin(a), 0.105, 3.5)
+  for (let i = 0; i < perFloor; i++) {
+    const a = (i + 0.5) * 2 * Math.PI / perFloor
+    cyl(i%2 ? cream : berry, 3*Math.sin(a), 2.33, 3*Math.cos(a), 0.08, 4)
   }
-  cyl(berry, 0, 4.32, 0, 3.15, 0.54, 0.74, 32)
+  cyl(berry, 0, 4.87, 0, 3.15, 0.54, 0.74, 32)
   // A golden key above the roof is visible over the cake walls.
   const keyRings = []
   for (const angle of [0, Math.PI/2]) {
     const ring = new T.Mesh(new T.TorusGeometry(0.68, 0.2, 8, 24), new T.MeshStandardMaterial({color:gold}))
-    ring.position.y = 6.6
+    ring.position.y = 7.15
     ring.rotation.y = angle
     // Added below after the static island is baked.
     keyRings.push(ring)
   }
-  cyl(gold, 0, 5.25, 0, 0.18, 1.5)
-  box(gold, 0.32, 4.9, 0, 0.89, 0.32, 0.32)
+  cyl(gold, 0, 5.8, 0, 0.18, 1.5)
+  box(gold, 0.32, 5.45, 0, 0.89, 0.32, 0.32)
   const group = bake()
   group.add(...keyRings)
-  group.userData.captives = Array.from({length: 6}, (_, i) => {
-    const obj = template.clone(), angle = i * Math.PI / 3
-    obj.position.set(1.8*Math.sin(angle), 0.5, 1.8*Math.cos(angle))
-    obj.rotation.y = angle
-    obj.scale.setScalar(0.78)
-    group.add(obj)
-    return obj
+  // Share geometry across seats so a full classroom costs one draw per body part.
+  const seats = Array.from({ length: perFloor * 2 }, (_, i) => {
+    const seat = new T.Object3D()
+    const angle = (i * 7 % perFloor) * 2 * Math.PI / perFloor
+    seat.position.set(2.42 * Math.sin(angle), i < perFloor ? 0.48 : 2.43, 2.42 * Math.cos(angle))
+    seat.rotation.y = angle
+    seat.scale.setScalar(0.52)
+    seat.updateMatrix()
+    return seat.matrix
   })
+  const parts = []
+  template.updateMatrixWorld(true)
+  template.children[1].traverse((part) => {
+    if (!part.isMesh) return
+    const batch = new T.InstancedMesh(part.geometry, part.material, seats.length)
+    const matrix = new T.Matrix4()
+    seats.forEach((seat, i) => batch.setMatrixAt(i, matrix.multiplyMatrices(seat, part.matrixWorld)))
+    batch.computeBoundingSphere()
+    batch.count = 0
+    parts.push(batch)
+    group.add(batch)
+  })
+  group.userData.showCaptives = (count) => {
+    for (const part of parts) part.count = Math.min(count, seats.length)
+  }
   return group
 }
 
@@ -1731,7 +1751,7 @@ export function createWorld(canvas, send, sensitivity) {
     }
     if (m.signal || m.choices?.[0] !== data?.choices?.[0]) releasePerform()
     if (candy?.visible)
-      candy.userData.captives.forEach((obj, i) => { obj.visible = i < m.found })
+      candy.userData.showCaptives(m.found)
     data = m
     const visible = new Set()
     for (const [id, x, z, act, angle, elapsed = 0, big = false] of m.hunter

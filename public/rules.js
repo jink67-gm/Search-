@@ -17,7 +17,7 @@ export const zones = [
 export const pads = [[400, 144], [400, 404]]
 export const padRadius = 43
 export const island = [
-  [400, 274, 62, 83],
+  [400, 274, 62, 103],
   ...[-1, 1].flatMap((side) => [
     [400 + side * 155, 274, 48, 64],
     [400 + side * 355, 274, 59, 70],
