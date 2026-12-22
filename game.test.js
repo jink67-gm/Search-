@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { WebSocket } from 'ws'
-import { serve, deal, handle, rescueTick } from './server.js'
+import { serve, deal, handle, rescueTick, tick } from './server.js'
 process.env.TEACHER_PIN = String(randomInt(1000, 10000))
 
 async function setup(t) {
@@ -867,4 +867,32 @@ test('both switches require uninterrupted time and only release one captive toge
   assert.equal(helpers[0].actor.saves, 1)
   assert.ok(islandCamera(400, 174, 0, 100) < 0.4)
   assert.ok(scan({x:376,y:415,rescue:true}, [{x:400,y:140}], 0, 0.14).blocked)
+})
+
+test('ghost roster is private, cannot move the captive and disappears after rescue', () => {
+  const [host, hunter, captive, helper] = ['선생님', '가', '나', '다'].map((name) => {
+    const p = { name, id: name }
+    p.ws = { user: p, readyState: 1, send: (msg) => { p.last = JSON.parse(msg) } }
+    return p
+  })
+  const room = {
+    host, players: [hunter, captive, helper], phase: 'lobby', selected: hunter.id,
+    mode: 'rescue', hunterCount: 1, indoor: false,
+  }
+  for (const p of [host, ...room.players]) p.room = room
+  handle(host.ws, { cmd: 'start' })
+  const now = room.started
+  captive.actor.caught = now
+  room.found = 1
+  Object.assign(helper.actor, { x: 400, y: 144, tx: 400, ty: 144 })
+  const target = captive.actor.tx
+  handle(captive.ws, { cmd: 'move', x: 100, y: 200 })
+  assert.equal(captive.actor.tx, target)
+  tick(room, now)
+  assert.deepEqual(captive.last.ghost, [[-1, '가'], [helper.actor.id, '다']])
+  for (const p of [host, hunter, helper]) assert.equal(p.last.ghost, undefined)
+  assert.ok(!captive.last.actors.some(([id]) => id === captive.actor.id))
+  tick(room, now + 2001)
+  assert.equal(captive.last.ghost, undefined)
+  assert.ok(captive.last.actors.some(([id]) => id === captive.actor.id))
 })

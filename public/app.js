@@ -114,6 +114,7 @@ $('#help').onclick = () => {
  <p>⑤ <b>토끼 점프 미션</b> 신호음이 울리면 주민들이 귀를 쫑긋 세우고 한 번 뛰어요. 숨는 친구는 5초 안에 점프 버튼이나 R을 한 번 눌러요. 혼자 뛰지 않으면 탐정의 눈에 띌 수 있어요!</p>
  <p>구출 작전에서는 캔디섬 중앙 감옥 양쪽의 민트색 + 발판 중 하나를 2초 동안 밟아요. 먼저 잡힌 친구 한 명이 풀려나고 4초간 보호받아요.</p>
  <p>감염 술래잡기에서는 잡히면 빨간 탐정으로 변해요. 5초 뒤부터 친구를 찾아요!</p>
+ <p>잡히면 유령으로 자유롭게 구경해요. ◀ ▶로 친구를 바꾸고, 이동하면 자유 비행으로 돌아와요. 구출되면 다시 참가해요.</p>
  <p>⑥ 모두 찾으면 탐정 승리! 한 명이라도 남으면 숨는 친구들이 이겨요.</p></div>
  <button style="width:100%" class="gold" id="ok">알겠어요!</button>`)
   $('#ok').onclick = () => dialog.close()
@@ -537,7 +538,13 @@ function render() {
       ${role !== 'watch' ? '<div id="stick"><div></div></div>' : ''}
       ${
         role === 'hide'
-          ? `<section id="control">
+          ? `<section id="ghost" hidden aria-label="유령 관전">
+      <div><button id="ghostPrev" aria-label="이전 사람">◀</button>
+      <span id="ghostName" aria-live="polite"></span>
+      <button id="ghostNext" aria-label="다음 사람">▶</button></div>
+      <div><button id="ghostFree" class="gold">자유 비행</button>
+      <button id="ghostUp">↑ 위로</button><button id="ghostDown">↓ 아래로</button></div>
+      </section><section id="control">
       <div class="rollHeader"><span id="charge"></span>${solo ? '<button id="reroll" disabled>↻ 다시 돌리기</button>' : ''}</div>
       <div id="meter"><div></div></div>
       <div id="reels">${[1, 2].map((n) => '<button disabled data-move=""><span>' + n + '</span></button>').join('')}</div>
@@ -698,7 +705,10 @@ function update() {
     const self = frame.actors.find((a) => a[0] === state.me)
     const alive = !!self
     const acting = !!moves[self?.[3]] || self?.[3] === 'bunnyJump'
-    info = alive ? '' : '들켰어요! 탐정 시점으로 관전 중'
+    $('#ghost').hidden = !frame.ghost
+    $('.hud strong').textContent = frame.ghost ? '유령 관전' : state.solo ? '연습 · 숨는 친구' : '숨는 친구'
+    if (frame.ghost) $('#area').textContent = ''
+    info = alive ? '' : '◀ ▶ 친구 보기 · 이동하면 자유 비행'
     if (freePractice && !state.station) info = '자유 연습 · 술래와 시간 제한이 없어요.'
     const bunnyJump = $('#bunnyJump')
     bunnyJump.hidden = !alive || !frame.signal
@@ -711,7 +721,7 @@ function update() {
     $('#meter').classList.toggle('full', !!full)
     $('#meter div').style.width = frame.charge + '%'
     $('#calm').disabled = !frame.calm || full || frame.performing
-    $('#stick').hidden = !alive
+    $('#stick').hidden = !alive && !frame.ghost
   }
   if (state.station && !frame.cooldown && onLane((x - 400) / 20, (y - 274) / 20))
     info = '⚡ 이동 속도 1.5배'
@@ -721,12 +731,14 @@ function update() {
         ? '무제한 스캔! 버튼이나 스페이스바를 꾹 눌러요'
         : '탐정의 무제한 스캔 시간!'
   if (state.mode === 'rescue' && state.role === 'hide') {
-    if (!frame.actors.some(([id]) => id === state.me)) info = '감옥에서 구출을 기다려요 · 탐정 시점'
+    if (!frame.actors.some(([id]) => id === state.me)) info = '구출 대기 중 · ◀ ▶ 친구 보기 · 이동하면 자유 비행'
     else if (frame.safe) info = '구출 성공! 보호 중 · ' + frame.safe + '초'
     else if (frame.rescueProgress != null) info = '발판에서 기다려요 · 구출 ' + frame.rescueProgress + '%'
     else if (frame.found) info = '지도 속 민트색 + 발판을 2초간 밟아 친구를 구출해요!'
   }
-  const message = frame.signal
+  if (frame.ghost && !touchInput)
+    $('#lookHint').textContent = '[ ] 친구 전환 · Q/E 높이'
+  const message = frame.signal && !frame.ghost
     ? $('#bunnyJump') && !$('#bunnyJump').hidden
       ? ''
       : '토끼 점프 신호 · ' + frame.signal + '초'

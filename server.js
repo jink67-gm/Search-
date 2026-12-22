@@ -451,7 +451,7 @@ export function rescueTick(r, now) {
   }
 }
 
-function tick(r, now) {
+export function tick(r, now) {
   if (r.end !== null && now >= r.end) return finish(r, '시간이 다 됐어요!')
   if (r.mode === 'rescue') rescueTick(r, now)
   const alive = r.actors.filter((a) => !a.caught)
@@ -562,8 +562,12 @@ function tick(r, now) {
     h.gait,
     h.angle,
   ])
-  // Only live teammates receive these IDs. Neither the hunter nor spectators
-  // can use them to distinguish players from background robots.
+  // The teacher watching and the detectives never receive the ghost roster.
+  const watching = r.actors.some((a) => a.caught) && r.mode !== 'infection'
+  const subjects = watching ? group(r).flatMap((p) => {
+    const body = p.hunter ?? p.actor
+    return body && !body.caught ? [[body.id, p.name]] : []
+  }) : undefined
   const team = group(r)
     .filter((p) => p.actor && !p.actor.caught)
     .map((p) => p.actor.id)
@@ -576,7 +580,8 @@ function tick(r, now) {
       type: 'frame',
       rescueProgress: a?.pad ? Math.floor((now - a.since) / 20) : undefined,
       safe: a?.safeUntil > now ? Math.ceil((a.safeUntil - now) / 1000) : undefined,
-      actors: !a || a.caught ? view(focus) : actors,
+      ghost: a?.caught ? subjects : undefined,
+      actors: a ? actors : view(focus),
       hunter: positions.find((row) => row[0] === focus?.id) ?? null,
       otherHunters: positions.filter((row) => row[0] !== focus.id),
       beam: beam?.until > now ? beam : null,

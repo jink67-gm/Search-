@@ -1608,13 +1608,38 @@ export function createWorld(canvas, send, sensitivity) {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stopHolds()
   })
+  const flight = new T.Vector3()
+  let subject = null
+  function spectate(id, rise = 0) {
+    if (!data?.ghost) return
+    if (subject !== null && id === null) flight.copy(camera.position)
+    subject = id
+    flight.y += rise
+    const name = data.ghost.find(([key]) => key === id)?.[1]
+    document.querySelector('#ghostName').textContent = id === null
+      ? '자유 비행' : (id < 0 ? '탐정 · ' : '') + name
+    if (id !== null) pitch = T.MathUtils.clamp(pitch, 0.12, 0.7)
+  }
+  function cycleSubject(step) {
+    const list = data.ghost
+    if (!list.length) return
+    const i = list.findIndex(([id]) => id === subject)
+    const next = i < 0 ? (step > 0 ? 0 : list.length - 1) : (i + step + list.length) % list.length
+    spectate(list[next][0])
+  }
   function setRound(state) {
+    subject = null
     stopHolds()
     releaseMouse()
     holding = null
     lastShot = -Infinity
     zoom = false
     if (state?.role === 'hide') {
+      document.querySelector('#ghostNext').onclick = () => cycleSubject(1)
+      document.querySelector('#ghostPrev').onclick = () => cycleSubject(-1)
+      document.querySelector('#ghostFree').onclick = () => spectate(null)
+      document.querySelector('#ghostUp').onclick = () => spectate(null, 1.5)
+      document.querySelector('#ghostDown').onclick = () => spectate(null, -1.5)
       const button = document.querySelector('#perform')
       button.onpointerdown = (e) => {
         if (e.button !== 0) return
@@ -1752,7 +1777,30 @@ export function createWorld(canvas, send, sensitivity) {
     if (m.signal || m.choices?.[0] !== data?.choices?.[0]) releasePerform()
     if (candy?.visible)
       candy.userData.showCaptives(m.found)
+    const wasGhost = !!data?.ghost
     data = m
+    if (wasGhost !== !!m.ghost) {
+      stopHolds()
+      wasMoving = false
+      keys.clear()
+      stick = [0, 0]
+      touchId = null
+      document.querySelector('#stick div').style.transform = ''
+      drag = null
+      subject = null
+      if (m.ghost) {
+        releaseMouse()
+        const last = models.get(active.me)
+        if (last?.visible) flight.copy(camera.position)
+        else flight.set(X(m.hunter[1]), 6, Z(m.hunter[2]))
+        spectate(null)
+      } else {
+        pitch = 0.41
+        yaw = 0
+      }
+    } else if (subject !== null && !m.ghost?.some(([id]) => id === subject)) {
+      spectate(null)
+    }
     const visible = new Set()
     for (const [id, x, z, act, angle, elapsed = 0, big = false] of m.hunter
       ? [...m.actors, m.hunter, ...m.otherHunters]
@@ -1824,8 +1872,8 @@ export function createWorld(canvas, send, sensitivity) {
     yaw = fromYaw - dx * gain * (zoom ? 0.002 : 0.005)
     pitch = T.MathUtils.clamp(
       fromPitch + dy * gain * (find ? (zoom ? 0.0016 : 0.003) : 0.005),
-      find ? (active.indoor ? -0.38 : 0.025) : 0.1,
-      find ? 0.68 : 0.78,
+      find ? (active.indoor ? -0.38 : 0.025) : data?.ghost && subject === null ? -1.1 : 0.1,
+      find ? 0.68 : data?.ghost && subject === null ? 1.35 : 0.78,
     )
   }
   document.addEventListener('mousemove', (e) => {
@@ -1923,6 +1971,11 @@ export function createWorld(canvas, send, sensitivity) {
         e.preventDefault()
         if (!e.repeat) fire()
       }
+      if (data?.ghost && !e.repeat) {
+        if (e.code === 'BracketLeft') cycleSubject(-1)
+        if (e.code === 'BracketRight') cycleSubject(1)
+        if (e.code === 'KeyG') spectate(null)
+      }
       keys.add(e.code)
       if (!e.repeat && (e.code === 'ShiftLeft' || e.code === 'ShiftRight'))
         if (document.querySelector('#run:not([hidden])')) sprint(e.code, true)
@@ -1992,7 +2045,7 @@ export function createWorld(canvas, send, sensitivity) {
         c.stroke()
       }
     }
-    if (!models.get(active.me)?.visible) return
+    if (!data.ghost && !models.get(active.me)?.visible) return
     c.save()
     c.translate(100 + pos.x * scale, 58 + pos.z * scale)
     c.rotate(-yaw)
@@ -2007,7 +2060,7 @@ export function createWorld(canvas, send, sensitivity) {
   }
   function game(t, dt) {
     const follow = models.get(active.me)
-    const own = follow?.visible ? follow : model(data.hunter[0])
+    const own = follow?.visible ? follow : model(subject ?? data.hunter[0])
     for (const [id, o] of models)
       if (o.visible) {
         const { x, z, act, angle } = o.userData,
@@ -2040,8 +2093,8 @@ export function createWorld(canvas, send, sensitivity) {
       const find = active.role === 'find'
       pitch = T.MathUtils.clamp(
         pitch + tilt * aimStep * 0.8,
-        find ? (active.indoor ? -0.38 : 0.025) : 0.1,
-        find ? 0.68 : 0.78,
+        find ? (active.indoor ? -0.38 : 0.025) : data?.ghost && subject === null ? -1.1 : 0.1,
+        find ? 0.68 : data?.ghost && subject === null ? 1.35 : 0.78,
       )
     }
     if (
@@ -2050,12 +2103,26 @@ export function createWorld(canvas, send, sensitivity) {
       !document.querySelector('dialog[open]')
     )
       fire()
-    const pos = own.position,
+    const anchor = own.position,
       s = Math.sin(yaw),
       c = Math.cos(yaw)
     const key = (a, b) => Number(keys.has(a) || keys.has(b))
     const dx = key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft') + stick[0],
       dz = key('KeyS', 'ArrowDown') - key('KeyW', 'ArrowUp') + stick[1]
+    const vertical = Number(keys.has('KeyE')) - Number(keys.has('KeyQ'))
+    if (data.ghost && subject !== null && (dx || dz || vertical)) spectate(null)
+    const flying = data.ghost && subject === null
+    const pos = flying ? flight : anchor
+    if (flying) {
+      // Spectator movement never changes a server-side actor or its collisions.
+      const speed = 10 * dt / Math.max(1, Math.hypot(dx, dz))
+      const w = active.indoor ? halfWidth - 1 : 33
+      const d = active.indoor ? halfDepth - 1 : 19
+      pos.x = T.MathUtils.clamp(pos.x + (dx * c + dz * s) * speed, -w, w)
+      pos.z = T.MathUtils.clamp(pos.z + (dz * c - dx * s) * speed, -d, d)
+      const floor = active.indoor && !active.station ? elevation(pos.x) : 0
+      pos.y = T.MathUtils.clamp(pos.y + vertical * dt * 6, floor + 1, active.indoor ? 11 : 16)
+    }
     if (t - lastInput > 0.077 && (dx || dz) && follow?.visible) {
       wasMoving = true
       const boost = active.station && onLane(pos.x, pos.z)
@@ -2070,7 +2137,10 @@ export function createWorld(canvas, send, sensitivity) {
       wasMoving = false
       send('halt')
     }
-    if (active.role === 'find') {
+    if (flying) {
+      camera.position.copy(pos)
+      camera.lookAt(pos.x - s, pos.y - Math.tan(pitch), pos.z - c)
+    } else if (active.role === 'find') {
       const h = {
         indoor: active.indoor,
         rescue: active.mode === 'rescue',
