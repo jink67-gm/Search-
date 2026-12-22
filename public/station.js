@@ -1,4 +1,5 @@
 // Flat orbital deck. Wall rectangles use the same units as the mall.
+export const fieldWidth = 128, fieldDepth = 80
 export const stationWalls = []
 function block(kind, x, z, w, d, paint) {
   stationWalls.push({
@@ -28,24 +29,23 @@ export function stationArea(x, z) {
 }
 block('rocket', 0, 0, 6, 6)
 for (const s of [-1, 1]) {
-  block('rail', 0, s * 32, 113, 1)
-  block('rail', s * 56, 0, 1, 64)
+  block('rail', 0, s * fieldDepth/2, fieldWidth+1, 1)
+  block('rail', s * fieldWidth/2, 0, 1, fieldDepth)
   block('console', 0, s * 22, 10, 3, 0x72cfff)
   block('tank', s * 17, 0, 4, 4, 0x60ecd5)
   block('console', s * 33, 0, 4, 9, 0xa98aff)
-  block('globe', s * 47, 0, 5, 5, 0x64c3ff)
+  block('globe', s * 54, 0, 5, 5, 0x64c3ff)
   for (const k of [-1, 1]) {
     const tint =
       s < 0 ? (k < 0 ? 0x25ca92 : 0xff8a46) : k < 0 ? 0xad81fa : 0x29cdee
     lanes.push({ x: s * 26, z: k * 9, w: 32, d: 4 })
     // Two staggered entrances, plus a route around the back of each module.
-    block('bulkhead', s * 19, k * 13, 14, 1, tint)
-    block('bulkhead', s * 40, k * 13, 14, 1, tint)
-    block('bulkhead', s * 12, k * 18, 1, 10, tint)
-    block('bulkhead', s * 47, k * 21, 1, 16, tint)
-    block('bulkhead', s * 24, k * 27, 14, 1, tint)
-    block('cargo', s * 19, k * 20, 4, 4, tint)
-    block('cargo', s * 39, k * 25, 5, 4, tint)
+    block('bulkhead', s * 19, k * 14, 12, 1, tint)
+    block('bulkhead', s * 40, k * 14, 12, 1, tint)
+    block('bulkhead', s * 12, k * 18, 1, 8, tint)
+    block('bulkhead', s * 46, k * 20, 1, 12, tint)
+    block('bulkhead', s * 24, k * 31, 12, 1, tint)
+    block('cargo', s * 39, k * 29, 5, 4, tint)
     block(
       s < 0 ? (k < 0 ? 'tree' : 'bot') : k < 0 ? 'cargo' : 'tank',
       s * 30,
@@ -54,7 +54,5 @@ for (const s of [-1, 1]) {
       5,
       tint,
     )
-    block('cargo', s * 8, k * 6, 3, 3, tint)
-    block('tank', s * 52, k * 10, 3, 3, tint)
   }
 }

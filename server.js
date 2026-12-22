@@ -1,4 +1,4 @@
-import { speedFactor } from './public/station.js'
+import { speedFactor, fieldWidth, fieldDepth } from './public/station.js'
 import { fullyOccluded, clearance, inside, halfWidth, halfDepth } from './public/museum.js'
 import {
   constrain,
@@ -10,7 +10,7 @@ import {
   bunnyJumpMs,
   bigMotionMs,
   rapidIntervalMs,
-  outdoorZones, pads, padRadius, gardenWidth, gardenDepth, gardenBarriers, festival, islandCamera,
+  outdoorZones, pads, padRadius, gardenBarriers, islandCamera,
 } from './public/rules.js'
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
@@ -184,26 +184,26 @@ function freeSpot(station, occupied = []) {
     if (p.x === x && p.y === y && occupied.every((o) => Math.hypot(x - o.x, y - o.y) >= 90)) return p
   }
 }
-function gardenSpot(occupied = []) {
+function outdoorSpot({ festival, rescue }, occupied = []) {
   for (;;) {
-    const x = 400 + randomInt(60-gardenWidth*10, gardenWidth*10-60)
-    const y = 274 + randomInt(60-gardenDepth*10, gardenDepth*10-60)
-    const p = constrain({ x, y, festival: true }, 28)
+    const x = 400 + randomInt(60-fieldWidth*10, fieldWidth*10-60)
+    const y = 274 + randomInt(60-fieldDepth*10, fieldDepth*10-60)
+    const p = constrain({ x, y, festival, rescue }, 28)
     if (p.x === x && p.y === y && occupied.every(o => Math.hypot(o.x-x,o.y-y) >= 80)) return p
   }
 }
 function target(a) {
-  if (a.indoor || a.festival) {
+  if (a.indoor || a.festival || a.rescue) {
     for (let i = 0; i < 14; i++) {
       const angle = Math.random() * Math.PI * 2,
         len = randomInt(120, 430)
       const dx = Math.cos(angle) * len,
         dy = Math.sin(angle) * len
-      if (a.festival) {
-        if (Math.abs(a.x+dx-400) > gardenWidth*10-25 ||
-            Math.abs(a.y+dy-274) > gardenDepth*10-25 ||
-            clearance(a, dx, dy, 1, 17, gardenBarriers) < 1 ||
-            islandCamera(a.x, a.y, dx, dy, festival, 17) < 1) continue
+      if (a.festival || a.rescue) {
+        if (Math.abs(a.x+dx-400) > fieldWidth*10-25 ||
+            Math.abs(a.y+dy-274) > fieldDepth*10-25 ||
+            (a.festival && clearance(a, dx, dy, 1, 17, gardenBarriers) < 1) ||
+            islandCamera(a.x, a.y, dx, dy, outdoorZones(a), 17) < 1) continue
       } else if (clearance(a, dx, dy, 1, 16) < 1) continue
       a.tx = a.x + dx
       a.ty = a.y + dy
@@ -220,8 +220,8 @@ function target(a) {
   a.change = randomInt(35, 105)
 }
 function carrot(a) {
-  if (a.indoor || a.festival) {
-    const { x, y } = a.festival ? gardenSpot([a]) : freeSpot(a.station)
+  if (a.indoor || a.festival || a.rescue) {
+    const { x, y } = a.indoor ? freeSpot(a.station) : outdoorSpot(a, [a])
     return [x, y]
   }
   const [x, y] = [
@@ -297,7 +297,7 @@ function start(r) {
   const occupied = []
   for (const [i, p] of r.detectives.entries()) {
     const { x, y } = rescue
-      ? { x: [35, 765, 135, 665, 85][i], y: 595 }
+      ? { x: [400, -440, 1240, -220, 1020][i], y: [490, 514, 34, -206, 754][i] }
       : r.festival
       ? { x: [400, -20, 1260, 800, -440][i], y: [634, 134, 274, 434, 554][i] }
       : !r.indoor
@@ -351,8 +351,8 @@ function start(r) {
       ),
       auto: true,
     }
-    if (r.festival) {
-      Object.assign(a, gardenSpot(occupied))
+    if (r.festival || rescue) {
+      Object.assign(a, outdoorSpot(a, occupied))
       occupied.push(a)
     } else if (r.indoor) {
       Object.assign(a, freeSpot(r.station, occupied), { indoor: true })
@@ -454,7 +454,7 @@ export function rescueTick(r, now) {
   }
   if (!helper) return
   const friend = waiting[0]
-  const x = helper.pad === pads[0] ? -90 : 890
+  const x = helper.pad === pads[0] ? -440 : 1240
   const y = 274
   Object.assign(friend, {
     caught: 0, x, y, tx: x, ty: y, clue: now + friend.period,
@@ -493,7 +493,7 @@ export function tick(r, now) {
       dy = a.ty - a.y
     const dist = Math.hypot(dx, dy)
     // Steer toward a tangent when a long walk would run into a planter.
-    if (!a.indoor && !(a.festival && a.auto) && dist > 52)
+    if (!a.indoor && !((a.festival || a.rescue) && a.auto) && dist > 52)
       for (const [x, y, r] of outdoorZones(a)) {
         const vx = x - a.x,
           vy = y - a.y
@@ -904,8 +904,8 @@ export function handle(ws, m, ip) {
       a.ty = dest.y
       return
     }
-    if (a.festival) {
-      const dest = constrain({ x: m.x, y: m.y, festival: true })
+    if (a.festival || a.rescue) {
+      const dest = constrain({ x: m.x, y: m.y, rescue: a.rescue, festival: a.festival })
       a.tx = dest.x
       a.ty = dest.y
       return

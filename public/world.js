@@ -1127,26 +1127,42 @@ function candyIsland(scene, template) {
   const { box, cyl, ball, bake } = part(scene)
   const mint = 0x00d6ac, berry = 0xe94574, grape = 0x664889
   box(0x5acde5, 0, -0.7, 0, 240, 1, 240)
-  box(0xc28a52, 0, -0.45, 0, 69, 0.85, 41, 0.4)
-  box(0xffe3aa, 0, -0.1, 0, 68, 0.2, 40)
-  // Two frosting paths loop around the central candy jar.
+  box(0xc28a52, 0, -0.45, 0, gardenWidth+1, 0.85, gardenDepth+1, 0.4)
+  box(0xffe3aa, 0, -0.1, 0, gardenWidth, 0.2, gardenDepth)
   for (const side of [-1, 1]) {
-    box(0xffb6af, 0, 0, side * 6.5, 66, 0.022, 4.8)
-    for (const x of [-24, -9, 9, 24])
-      box(0xffb6af, x, 0, side * 10, 3, 0.018, 19)
-    for (let i = -16; i <= 16; i++)
-      ball(i % 2 ? cream : berry, i * 2, 0, side * 20, 1, 0.72, 0.63)
-    for (let i = -9; i <= 9; i++)
-      ball(i % 2 ? cream : berry, side * 34, 0, i * 2, 0.64, 0.72, 1)
+    box(0xffb6af, side*42, 0, 0, 5, 0.018, gardenDepth)
+    for (let i = -halfWidth; i <= halfWidth; i+=2)
+      ball(i % 4 ? cream : berry, i, 0, side * halfDepth, 1, 0.72, 0.63)
+    for (let i = 2-halfDepth; i < halfDepth; i+=2)
+      ball(i % 4 ? cream : berry, side * halfWidth, 0, i, 0.64, 0.72, 1)
   }
-  for (const [px, py] of pads) {
-    const x = X(px), z = Z(py)
-    cyl(grape, x, 0.04, z, padRadius / 20 + 0.2, 0.09, 1, 32)
-    cyl(mint, x, 0.09, z, padRadius / 20, 0.06, 1, 32)
-    for (const w of [0.65, 2.65]) box(cream, x, 0.13, z, w, 0.03, 3.3 - w)
-    for (const side of [-1, 1])
-      for (let i = 0; i < 2; i++)
-        box(cream, side * (3.8 + i * 2), 0.026, z, 1, 0.024, 0.35)
+  const signs = []
+  for (const [i, [px, py]] of pads.entries()) {
+    const x = X(px), z = Z(py), r = padRadius / 20
+    box(0xffb6af, 0, 0, z, gardenWidth, 0.038, 6)
+    box(0xffb6af, x, 0, Math.sign(z)*(halfDepth+6)/2, 5, 0.018, halfDepth-6)
+    cyl(grape, x, 0.06, z, r+0.32, 0.12, 1, 40)
+    cyl(cream, x, 0.12, z, r+0.19, 0.06, 1, 40)
+    cyl(mint, x, 0.15, z, r, 0.1, 1, 40)
+    const canvas = document.createElement('canvas')
+    canvas.width = 256
+    canvas.height = 80
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#432459'
+    ctx.beginPath()
+    ctx.roundRect(0, 0, 256, 80, 32)
+    ctx.fill()
+    ctx.fillStyle = '#64ffde'
+    ctx.font = 'bold 54px sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('탈출 ' + 'AB'[i], 128, 59)
+    const map = new T.CanvasTexture(canvas)
+    map.colorSpace = T.SRGBColorSpace
+    const sign = new T.Sprite(new T.SpriteMaterial({ map }))
+    sign.position.set(x, 4.3, z)
+    sign.scale.set(4, 1.25, 1)
+    signs.push(sign)
+    for (const w of [0.8, 3.8]) box(cream, x, 0.21, z, w, 0.03, 4.6-w)
   }
   for (const [ix, iy, r, height, kind] of island.slice(1)) {
     const x = X(ix), z = Z(iy), w = r / 20, h = height / 20
@@ -1157,7 +1173,7 @@ function candyIsland(scene, template) {
       ball(mint, x, h+0.08, z, w*0.92, 0.42, w*0.92)
       continue
     }
-    const icing = [0xff7799, 0x79dbce, 0xbfa2fe, 0xffad42][(ix+iy*3)%4]
+    const icing = [0xff7799, 0x79dbce, 0xbfa2fe, 0xffad42][Math.abs(x+z*3)%4]
     cyl(0xd58a52, x, h/2, z, w, h, 1, 24)
     for (const f of [0.2, 0.5, 0.82])
       cyl(cream, x, h*f, z, w+0.02, 0.18, 1, 24)
@@ -1193,7 +1209,7 @@ function candyIsland(scene, template) {
   cyl(gold, 0, 5.8, 0, 0.18, 1.5)
   box(gold, 0.32, 5.45, 0, 0.89, 0.32, 0.32)
   const group = bake()
-  group.add(...keyRings)
+  group.add(...keyRings, ...signs)
   // Share geometry across seats so a full classroom costs one draw per body part.
   const seats = Array.from({ length: perFloor * 2 }, (_, i) => {
     const seat = new T.Object3D()
@@ -1498,7 +1514,7 @@ function museum(scene) {
   box(0xeee0c8, 0, 13.2, 0, 2 * halfWidth + 1, 0.4, 2 * halfDepth + 1)
   for (let x = 4 - halfWidth; x < halfWidth; x += 8) {
     box(0xb4aa9c, x, 12.7, 0, 0.32, 0.66, 2 * halfDepth)
-    for (let z = -25; z < 30; z += 10) box(0xfffefe, x, 12.6, z, 4, 0.45, 1.4)
+    for (let z = 5-halfDepth; z < halfDepth; z += 10) box(0xfffefe, x, 12.6, z, 4, 0.45, 1.4)
   }
   // Skylight over the main concourse
   box(0x85d8fc, 5, 12.15, 0, 48, 0.35, 23)
@@ -1634,11 +1650,11 @@ function museum(scene) {
     const { x, side: s, paint } = h,
       z = s * h.depth,
       y = elevation(x)
-    for (const k of [-1, 1]) box(paint, x + k * 3, y + 2.5, z, 0.36, 5, 1.6)
+    for (const k of [-1, 1]) box(paint, x + k * 4, y + 2.5, z, 0.36, 5, 1.6)
     const header = part(p.g)
-    header.box(paint, x, y + 5, z, 7.5, 1.8, 1.71)
+    header.box(paint, x, y + 5, z, 9.5, 1.8, 1.71)
     sign(h.name, x, y + 5, z - s * 0.88, 6, 1.63, s > 0 ? Math.PI : 0, header.g)
-    box(paint, x, y + 0.018, z, 5.8, 0.03, 4)
+    box(paint, x, y + 0.018, z, 7.8, 0.03, 4)
     header.box(milk, x, y + 7, z, 10, 0.35, 3)
     header.bake()
     headers.push({ x, y, z, group: header.g })
@@ -1903,7 +1919,7 @@ export function createWorld(canvas, send, sensitivity) {
     if (rescue && !candy) candy = candyIsland(scene, pawn)
     if (candy) candy.visible = rescue
     plaza.visible = !indoor && !rescue && !night
-    scene.fog.density = night ? 0.018 : indoor ? 0.012 : 0.024
+    scene.fog.density = night ? 0.018 : indoor ? 0.012 : rescue ? 0.015 : 0.024
     sun.castShadow = !indoor
     renderer.shadowMap.needsUpdate = true
     wasMoving = false
@@ -2201,7 +2217,7 @@ export function createWorld(canvas, send, sensitivity) {
     const c = document.querySelector('#radar')?.getContext('2d')
     if (!c) return
     c.clearRect(0, 0, 200, 116)
-    const scale = active.indoor ? Math.min(96 / halfWidth, 54 / halfDepth) : active.festival ? 108/gardenDepth : 2.85
+    const scale = active.indoor ? Math.min(96 / halfWidth, 54 / halfDepth) : (active.festival || active.mode === 'rescue') ? 108/gardenDepth : 2.85
     if (active.indoor) {
       c.fillStyle = '#98cce0'
       if (active.station) {
@@ -2228,12 +2244,19 @@ export function createWorld(canvas, send, sensitivity) {
       // Faint outlines are fixed landmarks, never live targets.
       c.strokeStyle = '#a8c9e0aa'
       if (active.mode === 'rescue') {
-        c.fillStyle = '#26ffc5'
-        for (const [x, y] of pads) {
+        c.save()
+        c.font = 'bold 12px sans-serif'
+        c.textAlign = 'center'
+        for (const [i, [x, y]] of pads.entries()) {
           const u = 100 + X(x)*scale, v = 58 + Z(y)*scale
-          c.fillRect(u-6, v-2, 12, 4)
-          c.fillRect(u-2, v-6, 4, 12)
+          c.fillStyle = '#26ffc5'
+          c.beginPath()
+          c.arc(u, v, 8, 0, Math.PI*2)
+          c.fill()
+          c.fillStyle = '#432459'
+          c.fillText('AB'[i], u, v+4)
         }
+        c.restore()
       }
       for (const [x, y, r] of active.festival ? festival : active.mode === 'rescue' ? island : zones) {
         c.beginPath()
@@ -2318,8 +2341,8 @@ export function createWorld(canvas, send, sensitivity) {
     if (flying) {
       // Spectator movement never changes a server-side actor or its collisions.
       const speed = 10 * dt / Math.max(1, Math.hypot(dx, dz))
-      const w = active.indoor ? halfWidth - 1 : active.festival ? gardenWidth/2-1 : 33
-      const d = active.indoor ? halfDepth - 1 : active.festival ? gardenDepth/2-1 : 19
+      const w = active.indoor ? halfWidth - 1 : (active.festival || active.mode === 'rescue') ? gardenWidth/2-1 : 33
+      const d = active.indoor ? halfDepth - 1 : (active.festival || active.mode === 'rescue') ? gardenDepth/2-1 : 19
       pos.x = T.MathUtils.clamp(pos.x + (dx * c + dz * s) * speed, -w, w)
       pos.z = T.MathUtils.clamp(pos.z + (dz * c - dx * s) * speed, -d, d)
       const floor = active.indoor && !active.station ? elevation(pos.x) : 0

@@ -285,7 +285,7 @@ test('all eight stores and both upper garden routes are connected on foot', () =
     }
   }
   assert.equal(halls.length, 8)
-  for (const edge of ['54,0', '-54,0', '0,30', '0,-30']) assert.ok(seen.has(edge), edge)
+  for (const edge of ['62,0', '-62,0', '0,38', '0,-38']) assert.ok(seen.has(edge), edge)
   for (const h of halls)
     assert.ok(seen.has([h.x, h.side * (h.depth + 3)].join(',')), h.name)
   for (const z of [10, -10])
@@ -884,7 +884,7 @@ test('ghost roster is private, cannot move the captive and disappears after resc
   const now = room.started
   captive.actor.caught = now
   room.found = 1
-  Object.assign(helper.actor, { x: 400, y: 144, tx: 400, ty: 144 })
+  Object.assign(helper.actor, { x: pads[0][0], y: pads[0][1], tx: pads[0][0], ty: pads[0][1] })
   const target = captive.actor.tx
   handle(captive.ws, { cmd: 'move', x: 100, y: 200 })
   assert.equal(captive.actor.tx, target)
@@ -937,8 +937,8 @@ test('festival and rescue maps keep every lane connected around solid cover', ()
   for (const cover of [festival, island]) {
     const free = new Set()
     const night = cover === festival
-    const w = night ? gardenWidth*10-25 : 650
-    const d = night ? gardenDepth*10-25 : 375
+    const w = gardenWidth*10-25
+    const d = gardenDepth*10-25
     for (let x = 400-w; x <= 400+w; x += 5)
       for (let y = 274-d; y <= 274+d; y += 5) {
         const point = constrain({ x, y, festival: night, rescue: !night })
@@ -952,7 +952,21 @@ test('festival and rescue maps keep every lane connected around solid cover', ()
     assert.equal(free.size, 0)
   }
   assert.ok(scan({ festival: true, x: 376, y: 450 }, [{x: 400, y: 128}], 0, 0.12).blocked)
-  assert.equal(island.filter((p) => p[4] === 'stripe').length, 12)
+  assert.equal(island.length-1, 18)
+  assert.equal(pads.length, 2)
+  for (const [px, y] of pads) {
+    for (let x = 400-gardenWidth*10+25; x <= 400+gardenWidth*10-25; x+=5) {
+      const point = constrain({ x, y, rescue: true })
+      assert.ok(point.x === x && point.y === y)
+    }
+    const helper = { ws: {}, actor: { x: px, y } }
+    const friend = { caught: 100, period: 15000 }
+    const room = { host: {}, players: [helper], actors: [friend], found: 1, rescues: 0 }
+    rescueTick(room, 500)
+    rescueTick(room, 2500)
+    assert.equal(friend.caught, 0)
+    assert.equal(Math.sign(friend.x-400), Math.sign(px-400))
+  }
 })
 
 test('festival is available for solo ghost-free practice in both roles', async (t) => {

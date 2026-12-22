@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { stationWalls, lanes } from './station.js'
+import { stationWalls, lanes, fieldWidth, fieldDepth } from './station.js'
 export function spaceport(scene, part) {
   const gold = 0xffb117
   const p = part(scene)
@@ -62,9 +62,9 @@ export function spaceport(scene, part) {
   planet(54, 27, 76, 21, 0x437be5, 0x87ddfe)
   planet(-88, 16, 33, 11, 0xff905b)
 
-  box(navy, 0, -0.25, 0, 112, 0.4, 64)
-  for (let x = -54; x < 56; x += 4)
-    for (let z = -30; z < 32; z += 4) {
+  box(navy, 0, -0.25, 0, fieldWidth, 0.4, fieldDepth)
+  for (let x = 2-fieldWidth/2; x < fieldWidth/2; x += 4)
+    for (let z = 2-fieldDepth/2; z < fieldDepth/2; z += 4) {
       const tile = Math.abs(z) < 12 || Math.abs(x) < 10 ? 0x899ac7 : 0x6678aa
       box(tile, x, -0.08, z, 3.955, 0.16, 3.955)
       if (Math.abs(x) % 8 === 2)

@@ -1,7 +1,7 @@
-import { stationWalls } from './station.js'
+import { stationWalls, fieldWidth, fieldDepth } from './station.js'
 // Same floor plan for collision, visibility, map and meshes. Twenty units per metre.
-export const halfWidth = 56
-export const halfDepth = 32
+export const halfWidth = fieldWidth/2
+export const halfDepth = fieldDepth/2
 export const halls = []
 export const walls = []
 function wall(x, z, w, d, paint = 0x4577a2, kind = 'wall') {
@@ -25,15 +25,15 @@ const ivy = 0x008781,
 for (const s of [-1, 1]) {
   wall(0, halfDepth * s, halfWidth * 2 + 1, 1)
   wall(halfWidth * s, 0, 1, halfDepth * 2)
-  wall(-26, 23 * s, 12, 18, night, 'ramp')
+  wall(-26, (14 + halfDepth) / 2 * s, 12, halfDepth - 14, night, 'ramp')
   wall(-26, 14 * s, 12, 0.5, night, 'ramp')
 }
 wall(-26, 0, 12, 12, night, 'ramp')
 function shop(name, left, right, s, depth, door, paint) {
   depth += 2
   halls.push({ name, x: door, side: s, depth, paint, left, right })
-  wall((left + door - 3) / 2, s * depth, door - left - 3, 1, paint, 'front')
-  wall((right + door + 3) / 2, s * depth, right - door - 3, 1, paint, 'front')
+  wall((left + door - 4) / 2, s * depth, door - left - 4, 1, paint, 'front')
+  wall((right + door + 4) / 2, s * depth, right - door - 4, 1, paint, 'front')
 }
 shop('별빛 서점', -halfWidth, -32, -1, 13, -41, night)
 shop('정원 카페', -halfWidth, -32, 1, 10, -44, ivy)
@@ -51,7 +51,7 @@ for (const [x, s, start] of [
   [34, 1, 12],
 ]) {
   wall(x, (s * (start + 24)) / 2, 1, 20 - start)
-  wall(x, s * 29.5, 1, 5)
+  wall(x, s * 32, 1, 10)
 }
 // Service openings into the main concourse.
 for (const h of halls) {
@@ -68,20 +68,17 @@ function fixture(x, z, w, d, paint, kind = 'shelf') {
   wall(x, z, w, d, paint, kind)
 }
 // Bookshelves, island counters, screening booths and back rooms
-for (const x of [-47, -39]) fixture(x, -23, 6, 1.6, night)
+fixture(-47, -23, 6, 1.6, night)
 fixture(-39, 21, 8, 2, ivy, 'stall')
-fixture(-36, 24, 1, 6, ivy)
 fixture(-42, 1, 4, 4, ivy, 'tree')
 fixture(-12, -25, 8, 2, berry)
 fixture(-1, -22, 2, 8, honey, 'aquarium')
 fixture(15, -23, 9, 3, 0x157da6, 'aquarium')
-fixture(26, -25, 2, 6, 0x157da6, 'aquarium')
-for (const z of [-16, -25]) fixture(42, z, 9, 2, night, 'arcade')
+fixture(42, -25, 9, 2, night, 'arcade')
 fixture(-10, 25, 10, 1.5, night)
 fixture(5, 26, 4, 5, berry, 'stall')
 fixture(21, 22, 8, 2, honey, 'stall')
-fixture(30, 24, 1, 6, honey)
-for (const x of [39, 46]) fixture(x, 24, 4, 4, ivy, 'tree')
+fixture(46, 24, 4, 4, ivy, 'tree')
 // Central landmark, food island and structural piers define three loops.
 fixture(0, 0, 5, 5, night, 'clock')
 fixture(22, 2, 9, 5, berry, 'stall')
@@ -89,12 +86,8 @@ fixture(41, 4, 5, 4, ivy, 'tree')
 fixture(-13, 3, 4, 4, ivy, 'tree')
 for (const [x, z] of [
   [-14, -9],
-  [-6, 11],
   [8, -8],
-  [10, 8],
   [31, -4],
-  [33, 8],
-  [-36, -4],
   [-47, 5],
 ])
   fixture(x, z, 1.9, 1.9, night, 'pier')

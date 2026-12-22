@@ -1,3 +1,4 @@
+import { fieldWidth, fieldDepth } from './station.js'
 import { pushOutside, elevation, inside, clearance, visible } from './museum.js'
 export const zones = [
   [400, 274, 48, 64],
@@ -14,44 +15,35 @@ export const zones = [
   [609, 379, 33],
 ]
 // Candy island. All coordinates, including the two switches, use server units.
-export const pads = [[400, 144], [400, 404]]
-export const padRadius = 43
+export const pads = [[160, -86], [640, 634]]
+export const padRadius = 65
+// Leave both cross-island paths and the approaches to the buttons clear.
 export const island = [
   [400, 274, 62, 103],
-  ...[-1, 1].flatMap((side) => [
-    [400 + side * 155, 274, 48, 64],
-    [400 + side * 355, 274, 59, 70],
-    [400 + side * 560, 274, 46, 64],
-    ...[-1, 1].flatMap((end) => [
-      // Staggered candy columns screen the two approaches and outer loops.
-      [400 + side * 245, 274 + end * (side === end ? 94 : 108), 33, 66, 'stripe'],
-      [400 + side * 135, 274 + end * 293, 32, 59, 'stripe'],
-      [400 + side * 536, 274 + end * 124, 31, 66, 'stripe'],
-      [400 + side * 108, 274 + end * 162, 37, 58],
-      [400 + side * 260, 274 + end * 245, 53, 64],
-      [400 + side * 410, 274 + end * 165, 39, 58],
-      [400 + side * 557, 274 + end * 260, 49, 68],
-    ]),
-  ]),
-  [400, -14, 51, 64], [400, 562, 51, 64],
+  ...[-1, 1].flatMap((s) => [
+    [14, 0], [31, -6], [51, 5], [8, -30], [27, -29, 'stripe'],
+    [48, -29], [38, 27], [22, 10, 'stripe'], [52, 26, 'stripe'],
+  ].map(([x, z, kind]) => [
+    400 + s*x*20, 274 + s*z*20, kind ? 32 : 48, 64, kind,
+  ])),
 ]
 
 // Metres around the tower. Water blocks walking, but not the camera or scan.
-export const gardenWidth = 108, gardenDepth = 64
+export const gardenWidth = fieldWidth, gardenDepth = fieldDepth
 export const bridges = [-16, 0, 16]
 const rect = ([x, z, w, d, kind]) => ({
   x: 400 + x*20, y: 274 + z*20, w: w*10, d: d*10, kind,
 })
 export const gardenWalls = [
-  [-47,-14,2,17], [-38,-19,11,2], [-34,-10,2,10],
-  [-42,-2,11,2], [-38,7,2,10], [-47,12,6,2],
-  [-29,15,11,2], [-43,21,2,10], [-31,24,11,2],
-  [-10,11,2,8], [9,-15,2,8], [17,18,9,2],
+  [-47,-14,2,17], [-34,-10,2,10],
+  [-42,-2,11,2], [-47,12,6,2],
+  [-29,15,11,2], [-31,24,11,2],
+  [9,-15,2,8],
   [-22,-23,7,3,'stall'], [-10,-25,7,3,'stall'],
   [3,-22,7,3,'stall'], [16,-25,7,3,'stall'],
-  [-16,-16,6,3,'stall'], [-4,-15,6,3,'stall'],
+  [-16,-16,6,3,'stall'],
   [21,-17,6,3,'stall'], [1,24,7,3,'stall'],
-  [45,-6,7,2], [48,13,2,8], [44,22,8,2],
+  [45,-6,7,2], [44,22,8,2],
 ].map(rect)
 const banks = [-24, ...bridges.flatMap((z) => [z-3, z+3]), 24]
 export const water = [0,2,4,6].map(i =>
@@ -59,15 +51,15 @@ export const water = [0,2,4,6].map(i =>
 export const gardenBarriers = [...gardenWalls, ...water]
 export const festival = [
   [0,0,3.6,'tower'], [-18,1,2.5,'market'], [18,-2,2.5,'market'],
-  [-7,-6,1.8,'drum'], [10,4,2,'drum'], [-20,9,2,'drum'],
-  [14,-10,1.6,'bamboo'], [25,7,2.1,'market'], [-3,14,2.2,'market'],
+  [-20,9,2,'drum'],
+  [25,7,2.1,'market'], [-3,14,2.2,'market'],
   [-25,-7,2,'bamboo'], [-40,-12,2,'bamboo'], [-31,-25,2,'bamboo'],
-  [-43,-26,2,'bamboo'], [-29,3,2.1,'bamboo'], [-48,5,1.9,'bamboo'],
+  [-43,-26,2,'bamboo'], [-48,5,1.9,'bamboo'],
   [-19,23,2.6,'market'], [-10,23,2,'cherry'], [10,25,2,'drum'],
   [24,25,2.2,'cherry'], [25,-7,2,'cherry'], [25,-24,1.8,'drum'],
   [44,-23,2.4,'cherry'], [49,-14,1.9,'cherry'], [44,4,2.4,'rabbit'],
-  [42,-12,1.6,'drum'], [50,27,1.8,'cherry'], [36,28.5,1.7,'cherry'],
-  [3,9,1.6,'cherry'], [-13,-8,1.6,'cherry'], [1,-9,1.6,'drum'],
+  [50,27,1.8,'cherry'], [36,28.5,1.7,'cherry'],
+  [3,9,1.6,'cherry'], [-13,-8,1.6,'cherry'],
 ].map(([x,z,r,kind]) => [
   400+x*20, 274+z*20, Math.round(r*20),
   {tower: 148, market: 84, bamboo: 94, drum: 61, cherry: 53, rabbit: 106}[kind], kind,
@@ -133,8 +125,8 @@ export const regularMotions = Object.keys(moves).filter((m) => !propMotions.incl
 
 export function constrain(a, pad = 18) {
   if (a.indoor) return inside(a, pad)
-  const w = a.festival ? gardenWidth * 10 - pad - 4 : 658
-  const d = a.festival ? gardenDepth * 10 - pad - 4 : 378
+  const w = a.festival || a.rescue ? fieldWidth * 10 - pad - 4 : 658
+  const d = a.festival || a.rescue ? fieldDepth * 10 - pad - 4 : 378
   a.x = Math.min(400+w, Math.max(400-w, a.x))
   a.y = Math.min(274+d, Math.max(274-d, a.y))
   if (a.festival) pushOutside(a, pad, gardenBarriers)
