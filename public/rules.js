@@ -100,7 +100,17 @@ const props = {
   magnet: '자석에 대롱대롱',
 }
 export const propMotions = Object.keys(props)
+const forms = {
+  armchair: '안락의자 변신',
+  dresser: '서랍장 변신',
+  bookshelf: '책장 변신',
+  planter: '화분 변신',
+  suitcase: '여행 가방 변신',
+  radio: '라디오 변신',
+}
+export const disguises = Object.keys(forms)
 export const moves = {
+  ...forms,
   ...props,
   sneeze: '에취!',
   peek: '눈치 살피기',
@@ -128,7 +138,7 @@ export const moves = {
   ski: '쌩쌩 스키',
   sleep: '꾸벅꾸벅 졸기',
 }
-export const regularMotions = Object.keys(moves).filter((m) => !propMotions.includes(m))
+export const regularMotions = Object.keys(moves).filter((m) => !propMotions.includes(m) && !disguises.includes(m))
 
 export function constrain(a, pad = 18) {
   if (a.indoor) return inside(a, pad)

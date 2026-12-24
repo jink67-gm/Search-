@@ -9,7 +9,7 @@ import {
   aimCamera,
   scan,
   moves,
-  propMotions,
+  propMotions, disguises,
   regularMotions,
   motionDurationMs,
   bunnyJumpMs,
@@ -436,7 +436,118 @@ function propFor(model, move, ease) {
   return model.prop
 }
 
+// Furniture shares the robot's origin, shadow, collision and scan target.
+function makeDisguise(kind) {
+  const {box, ball, cyl, bake} = part(new T.Group())
+  const wood = 0x9e5032, oak = 0xe39754, teal = 0x008788, coral = 0xe44a58
+  if (['armchair','dresser','bookshelf'].includes(kind))
+    for (const x of [-0.65,0.65]) for (const z of [-0.4,0.4])
+      cyl(wood,x,0.16,z,0.085,0.32,1.45)
+  switch (kind) {
+    case 'armchair':
+      box(0xb12e53,0,0.51,0,1.83,0.58,1.34,0.17)
+      box(coral,0,1.16,-0.48,1.85,1.83,0.46,0.22).x = -0.09
+      box(0xff796c,0,0.86,0.14,1.38,0.35,1.14,0.16)
+      for (const s of [-1,1]) {
+        box(coral,s*0.79,0.93,0.07,0.37,0.79,1.37,0.18)
+        ball(0xb12e53,s*0.35,1.69,-0.29,0.062)
+      }
+      box(0xffce50,0.17,1.31,0.04,0.74,0.65,0.33,0.15).z = -0.18
+      break
+    case 'dresser':
+      box(wood,0,1.14,0,1.76,1.84,1.16,0.07)
+      box(oak,0,2.13,0,1.91,0.17,1.29,0.05)
+      for (let i=0;i<3;i++) {
+        const y=0.57+i*0.58
+        box([teal,0x28b2ab,0x63d8c5][i],0,y,0.59,1.62,0.52,0.14,0.05)
+        for (const s of [-1,1]) ball(gold,s*0.48,y,0.72,0.095)
+      }
+      break
+    case 'bookshelf':
+      box(wood,0,1.34,-0.39,1.76,2.28,0.14)
+      for (const s of [-1,1]) box(oak,s*0.82,1.34,0,0.14,2.28,0.92)
+      for (let i=0;i<=3;i++) {
+        const y=0.27+i*0.72
+        box(oak,0,y,0,1.83,0.13,0.98,0.035)
+        if (i===3) break
+        for (let j=0;j<6;j++) {
+          const x=-0.59+j*0.235, h=0.4+((i*3+j*2)%5)*0.043
+          box([coral,teal,gold,blue,0x8059af,cream][(i+j)%6],x,y+0.065+h/2,0.06,0.215,h,0.6,0.018)
+          box(cream,x,y+0.17,0.365,0.19,0.039,0.02)
+        }
+      }
+      break
+    case 'planter':
+      cyl(0xd56639,0,0.5,0,0.49,1,1.38)
+      cyl(cream,0,0.81,0,0.65,0.14,1.04)
+      cyl(0xf28751,0,1,0,0.75,0.19)
+      cyl(wood,0,1.1,0,0.67,0.05)
+      for (let i=0;i<9;i++) {
+        const a=i*2.4, h=0.52+i*0.037
+        const leaf=ball([0x2a9867,0x77c84c,0x15846f][i%3],
+          Math.cos(a)*0.36,1.23+i*0.08,Math.sin(a)*0.36,0.24,h,0.16)
+        leaf.set(0,-a,-1.1+i*0.1,'YXZ')
+      }
+      break
+    case 'suitcase':
+      for (const s of [-1,1]) {
+        box(dark,s*0.34,1.96,0,0.08,0.76,0.08)
+        for (const z of [-0.29,0.29]) ball(dark,s*0.56,0.14,z,0.14)
+      }
+      box(dark,0,2.35,0,0.87,0.16,0.19,0.07)
+      box(0x4643af,0,1,0,1.54,1.63,0.88,0.16)
+      for (const s of [-1,1]) {
+        box(0x8575ed,0,1,s*0.24,1.61,1.69,0.46,0.17)
+        for (let j=-2;j<=2;j++) box(0xb9afff,j*0.26,1,s*0.474,0.074,1.19,0.07,0.03)
+      }
+      box(gold,0.38,1.24,0.53,0.56,0.38,0.06,0.03).z=0.22
+      break
+    case 'radio':
+      for (const s of [-1,1]) {
+        box(dark,s*0.64,0.13,0,0.26,0.26,0.55)
+        box(dark,s*0.64,1.74,0,0.13,0.56,0.13)
+      }
+      box(dark,0,2,0,1.41,0.16,0.17,0.07)
+      box(0xffaa22,0,0.88,0,1.97,1.46,0.96,0.19)
+      cyl(cream,-0.35,0.87,0.49,0.54,0.09,1,24).x=Math.PI/2
+      cyl(dark,-0.35,0.87,0.55,0.46,0.09,1,24).x=Math.PI/2
+      for (let i=-3;i<=3;i++) box(0x587392,-0.35,0.87+i*0.11,0.6,0.8-i*i*0.031,0.046,0.035)
+      box(dark,0.55,1.17,0.49,0.56,0.31,0.08,0.04)
+      box(0x80fff1,0.55,1.17,0.54,0.45,0.15,0.04)
+      for (const x of [0.39,0.72]) cyl(cream,x,0.68,0.55,0.145,0.17).x=Math.PI/2
+      break
+  }
+  return bake()
+}
+
+function showDisguise(model, form, move, t, elapsed, big) {
+  if (model.disguise && model.disguise.name !== form) {
+    model.remove(model.disguise)
+    model.disguise = null
+  }
+  model.children[1].visible = !form
+  if (!form) return
+  propFor(model, null, 0)
+  if (!model.disguise) {
+    if (!propTemplates.has(form)) propTemplates.set(form, makeDisguise(form))
+    model.disguise = propTemplates.get(form).clone()
+    model.disguise.name = form
+    model.add(model.disguise)
+  }
+  const obj = model.disguise
+  const shaking = move === form
+  const step = move === 'run' ? 14 : move === 'walk' ? 10 : 0
+  const wave = shaking ? Math.sin(elapsed * (big ? 14 : 9)) : 0
+  const jump = move === 'bunnyJump' ? Math.sin(Math.PI*Math.min(1,elapsed*1000/bunnyJumpMs))**2 : 0
+  obj.rotation.z = wave*(big ? 0.38 : 0.14) + 0.045*Math.sin(t*step)
+  obj.position.y = 1.45*jump + Math.abs(obj.rotation.z)*0.75
+  obj.scale.setScalar(1 + (big && shaking ? 0.19*wave**2 : 0))
+}
+
 function pose(model, t, move, hero = false, elapsed = 0, big = false, dt = 0) {
+  const form = model.userData.form
+  showDisguise(model, form, move, t, elapsed, big)
+  if (form) return
   // Keep one continuous stride clock across gait changes and network updates.
   const gait = model.gait ??= { phase: 0, weight: 0, run: 0 }
   const moving = move === 'run' || move === 'walk'
@@ -936,6 +1047,7 @@ function createReels(template) {
             : 0.73
           actor.position.y = (travel - index - j) * 4.3
           actor.rotation.y = i ? -0.32 : 0.32
+          actor.userData.form = disguises.includes(action) ? action : null
           pose(actor, time, action, false, time)
         }
         view.setViewport(i * 240, 0, 240, 200)
@@ -2079,7 +2191,7 @@ export function createWorld(canvas, send, sensitivity) {
       spectate(null)
     }
     const visible = new Set()
-    for (const [id, x, z, act, angle, elapsed = 0, big = false] of m.hunter
+    for (const [id, x, z, act, angle, elapsed = 0, big = false, form] of m.hunter
       ? [...m.actors, m.hunter, ...m.otherHunters]
       : m.actors) {
       const o = model(id)
@@ -2091,6 +2203,7 @@ export function createWorld(canvas, send, sensitivity) {
         x: X(x),
         z: Z(z),
         act,
+        form,
         angle,
         big,
         ally,
@@ -2509,10 +2622,10 @@ export function createWorld(canvas, send, sensitivity) {
       }
     }
     // Only hide the camera's own avatar. Depth testing handles passing NPCs.
-    own.children[1].visible =
+    own.children[1].visible = !own.disguise && (
       active.role !== 'find' ||
       (!active.indoor && !active.festival && active.mode !== 'rescue') ||
-      camera.position.distanceTo(own.position) >= 3.85
+      camera.position.distanceTo(own.position) >= 3.85)
     root.visible = !!data.carrot && !!follow?.visible
     if (root.visible) {
       root.position.set(

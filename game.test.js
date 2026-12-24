@@ -1,4 +1,4 @@
-import { candyWalls, moveBody, gardenBarriers, bridges, gardenWidth, gardenDepth, festival, island, islandCamera, pads, propMotions, regularMotions, scan, separate, constrain } from './public/rules.js'
+import { disguises, candyWalls, moveBody, gardenBarriers, bridges, gardenWidth, gardenDepth, festival, island, islandCamera, pads, propMotions, regularMotions, scan, separate, constrain } from './public/rules.js'
 import { randomInt } from 'node:crypto'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -775,10 +775,10 @@ test('only a midpoint draw can offer a prop, always as an optional second card',
       assert.equal(limit, 5)
       return n
     }
-    deal(actor, false, roll)
+    deal(actor, false, roll, () => 4)
     const first = actor.choices
     assert.ok(first.every((m) => regularMotions.includes(m)))
-    deal(actor, true, roll)
+    deal(actor, true, roll, () => 4)
     assert.equal(new Set([...first, ...actor.choices]).size, 4)
     assert.equal(actor.chosen, actor.choices[0])
     assert.ok(regularMotions.includes(actor.chosen))
@@ -1115,7 +1115,7 @@ test('hard offers a prop on four of five rolls at both selections without repeat
         assert.equal(limit, 5)
         rolls++
         return n
-      })
+      }, () => 4)
       assert.equal(rolls, 1)
       assert.equal(actor.choices.filter(m => propMotions.includes(m)).length, n < 4 ? 1 : 0)
       assert.ok(actor.choices.some(m => regularMotions.includes(m)))
@@ -1145,4 +1145,56 @@ test('difficulty is set by the teacher in the lobby and available in practice', 
   assert.equal((await teacher.next('room', r => r.phase === 'end')).difficulty, 'hard')
   solo.send('solo', {role:'hide', difficulty:'hard'})
   assert.equal((await solo.next('room')).difficulty, 'hard')
+})
+
+test('furniture rolls are independent of bonus props and exclude the current form', () => {
+  assert.equal(disguises.length, 6)
+  for (const hard of [true,false]) for (const midpoint of [true,false]) {
+    for (let n=0; n<5; n++) for (let k=0; k<5; k++) {
+      const actor = {hard, form:'radio', choices:['planter','duck']}
+      deal(actor, midpoint, () => n, () => k)
+      assert.equal(new Set([...actor.choices, 'radio','planter','duck']).size, 5)
+      assert.equal(actor.choices.some(m=>disguises.includes(m)), k < (hard ? 2 : 1))
+      assert.equal(actor.choices.some(m=>propMotions.includes(m)), hard ? n<4 : midpoint && n===0)
+    }
+  }
+})
+
+test('a disguise survives release, walking, jumping and midpoint until the next choice', () => {
+  const now = Date.now()
+  const a = { id:0, x:400, y:560, tx:400, ty:560, special:true,
+    choices:['armchair','wave'], period:15000, clue:now+60000 }
+  const host = {hunter:{id:-1,x:400,y:740,tx:400,ty:740}}
+  const player = {actor:a}
+  const room = {host, players:[player], actors:[a], detectives:[host], started:now-29500,
+    end:now+30500, phase:'play', mode:'classic', nextSignal:now+20000, signalEnd:0}
+  for (const p of [host,player]) {
+    p.room = room
+    p.ws = {user:p,readyState:1,send:msg=>{p.frame=JSON.parse(msg)}}
+  }
+  const send = (cmd,move) => handle(player.ws,{cmd,move})
+  send('choose','armchair')
+  send('perform')
+  assert.ok(a.perform)
+  send('release')
+  assert.equal(a.perform,false)
+  a.tx+=60
+  tick(room,now+100)
+  assert.equal(host.frame.actors[0][3],'walk')
+  assert.equal(host.frame.actors[0][7],'armchair')
+  a.jumpAt=now+200
+  tick(room,now+250)
+  assert.equal(player.frame.actors[0][3],'bunnyJump')
+  assert.equal(player.frame.actors[0][7],'armchair')
+  tick(room,now+1500)
+  assert.equal(player.frame.secondHalf,true)
+  assert.equal(player.frame.locked,false)
+  assert.equal(host.frame.actors[0][7],'armchair')
+  send('choose','armchair')
+  assert.equal(a.form,'armchair')
+  const other = a.choices.find(m=>!disguises.includes(m))
+  send('choose',other)
+  tick(room,now+1600)
+  assert.equal(host.frame.actors[0][7],undefined)
+  assert.equal(a.form,null)
 })

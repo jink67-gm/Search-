@@ -5,7 +5,7 @@ import {
   scan,
   separate,
   regularMotions as motions,
-  propMotions,
+  propMotions, disguises,
   motionDurationMs,
   bunnyJumpMs,
   bigMotionMs,
@@ -247,12 +247,18 @@ function stopPerform(a, now) {
   a.perform = false
   a.until = now
 }
-export function deal(a, midpoint = false, roll = randomInt) {
+function lockChoice(a) {
+  a.locked = true
+  a.form = disguises.includes(a.chosen) ? a.chosen : null
+}
+
+export function deal(a, midpoint = false, roll = randomInt, formRoll = randomInt) {
   const bonus = a.hard ? roll(5) < 4 : midpoint && roll(5) === 0
   // Draw without replacement so every gesture gets a turn.
   a.deck ??= []
   const next = []
-  while (next.length < (bonus ? 1 : 2)) {
+  const transform = formRoll(5) < (a.hard ? 2 : 1)
+  while (next.length < 2 - Number(bonus) - Number(transform)) {
     if (!a.deck.length) a.deck = [...motions]
     let available = a.deck.filter(
       (m) => !a.choices?.includes(m) && !next.includes(m),
@@ -268,8 +274,9 @@ export function deal(a, midpoint = false, roll = randomInt) {
     if (a.deck.includes(move)) a.deck.splice(a.deck.indexOf(move), 1)
     next.push(move)
   }
+  if (transform)
+    next.push(pick(disguises.filter(m => m !== a.form && !a.choices?.includes(m))))
   if (bonus) {
-    // Keep one ordinary option and avoid repeating the previous prop.
     const prop = pick(propMotions.filter(m => !a.choices?.includes(m)))
     if (a.hard && randomInt(2)) next.unshift(prop)
     else next.push(prop)
@@ -563,9 +570,10 @@ export function tick(r, now) {
       (a.locked || !(a.chooseUntil > now))
     ) {
       if (r.freePractice) a.calm = 1
-      const pool = a.hard && a.auto && randomInt(5) < 4 ? propMotions : motions
-      gesture(a, a.auto ? pick(pool) : a.chosen, now, true)
-      a.locked = true
+      if (a.auto && !a.locked)
+        a.chosen = a.choices.find(m => disguises.includes(m) || propMotions.includes(m)) ?? a.chosen
+      lockChoice(a)
+      gesture(a, a.chosen, now, true)
       a.period = randomInt(11500, 16500)
       a.clue = now + a.period
     }
@@ -580,7 +588,8 @@ export function tick(r, now) {
       a.until > now ? a.action : a.gait,
       Number((a.angle || 0).toFixed(2)),
       // An observer can first see a gesture halfway through it.
-      ...(a.until > now ? [now - a.actionStart, a.big] : []),
+      ...(a.until > now || a.form ? [a.until > now ? now - a.actionStart : 0, a.until > now && a.big] : []),
+      ...(a.form ? [a.form] : []),
     ]
   })
   // Cull only behind solid walls. The camera handles partial cover.
@@ -908,7 +917,7 @@ export function handle(ws, m, ip) {
   }
   if (m.cmd === 'choose' && !a.locked && a.choices?.includes(m.move)) {
     a.chosen = m.move
-    a.locked = true
+    lockChoice(a)
   }
   if (m.cmd === 'release') stopPerform(a, now)
   if (
@@ -921,7 +930,7 @@ export function handle(ws, m, ip) {
     now < a.clue
   ) {
     a.perform = true
-    a.locked = true
+    lockChoice(a)
     a.drainAt = now
     gesture(a, a.chosen, now)
     a.until = Infinity
