@@ -1,3 +1,4 @@
+import { port } from './layout.js'
 import * as T from 'three'
 import { stationWalls, lanes, fieldWidth, fieldDepth } from './station.js'
 export function spaceport(scene, part) {
@@ -62,9 +63,10 @@ export function spaceport(scene, part) {
   planet(54, 27, 76, 21, 0x437be5, 0x87ddfe)
   planet(-88, 16, 33, 11, 0xff905b)
 
-  box(navy, 0, -0.25, 0, fieldWidth, 0.4, fieldDepth)
+  for (const [n,s,l,r] of port.rows) box(navy,(l+r)/2,-0.25,(n+s)/2,r-l,0.4,s-n)
   for (let x = 2-fieldWidth/2; x < fieldWidth/2; x += 4)
     for (let z = 2-fieldDepth/2; z < fieldDepth/2; z += 4) {
+      if (!port.contains(x,z)) continue
       const tile = Math.abs(z) < 12 || Math.abs(x) < 10 ? 0x899ac7 : 0x6678aa
       box(tile, x, -0.08, z, 3.955, 0.16, 3.955)
       if (Math.abs(x) % 8 === 2)
@@ -86,6 +88,12 @@ export function spaceport(scene, part) {
       d = b.d / 10,
       tint = b.paint
     switch (b.kind) {
+      case 'solar':
+        for (const side of [-1,1]) box(steel,x+side*2,1.4,z,0.55,2.8,1.8)
+        box(navy,x,3,z,w,3,d)
+        for (let j=-3;j<=3;j++) for (const s of [-1,1])
+          for (let i=-1;i<=1;i++) box(i ? 0x3d62bf : tint,x+j,3+i*0.9,z+s,0.91,0.8,0.09)
+        break
       case 'rail':
         box(navy, x, 0.61, z, w, 1.22, d)
         box(mint, x, 1.24, z, w, 0.1, d)

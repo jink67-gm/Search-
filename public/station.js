@@ -1,6 +1,7 @@
+import { port } from './layout.js'
 // Flat orbital deck. Wall rectangles use the same units as the mall.
 export const fieldWidth = 128, fieldDepth = 80
-export const stationWalls = []
+export const stationWalls = [...port.edges]
 function block(kind, x, z, w, d, paint) {
   stationWalls.push({
     kind,
@@ -29,8 +30,10 @@ export function stationArea(x, z) {
 }
 block('rocket', 0, 0, 6, 6)
 for (const s of [-1, 1]) {
-  block('rail', 0, s * fieldDepth/2, fieldWidth+1, 1)
-  block('rail', s * fieldWidth/2, 0, 1, fieldDepth)
+  block('solar', s*55, -7, 7, 2, 0x43caff)
+  block('bot', s*55, 7, 4, 3, 0xff9644)
+  block('bulkhead',s*7,s*32,1,8,0x26ddcc)
+  block('tank',s*15,s*36,4,4,0x46dbd3)
   block('console', 0, s * 22, 10, 3, 0x72cfff)
   block('tank', s * 17, 0, 4, 4, 0x60ecd5)
   block('console', s * 33, 0, 4, 9, 0xa98aff)
@@ -45,7 +48,7 @@ for (const s of [-1, 1]) {
     block('bulkhead', s * 12, k * 18, 1, 8, tint)
     block('bulkhead', s * 46, k * 20, 1, 12, tint)
     block('bulkhead', s * 24, k * 31, 12, 1, tint)
-    block('cargo', s * 39, k * 29, 5, 4, tint)
+    block('cargo', s * 39, k * 27, 5, 4, tint)
     block(
       s < 0 ? (k < 0 ? 'tree' : 'bot') : k < 0 ? 'cargo' : 'tank',
       s * 30,

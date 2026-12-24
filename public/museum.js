@@ -1,3 +1,4 @@
+import { port } from './layout.js'
 import { stationWalls, fieldWidth, fieldDepth } from './station.js'
 // Same floor plan for collision, visibility, map and meshes. Twenty units per metre.
 export const halfWidth = fieldWidth/2
@@ -79,6 +80,15 @@ fixture(-10, 25, 10, 1.5, night)
 fixture(5, 26, 4, 5, berry, 'stall')
 fixture(21, 22, 8, 2, honey, 'stall')
 fixture(46, 24, 4, 4, ivy, 'tree')
+// Recessed ticket windows and fitting rooms make the shop backs turn corners.
+for (const side of [-1,1]) {
+  wall(63,side*24,2,20,night)
+  wall(-50,side*17,1,7,berry)
+  wall(46,side*30,1,4,ivy)
+  wall(42,side*28,7,1,ivy)
+}
+fixture(-36,-30,4,3,ivy,'tree')
+fixture(56,16,3,2,berry,'arcade')
 // Central landmark, food island and structural piers define three loops.
 fixture(0, 0, 5, 5, night, 'clock')
 fixture(22, 2, 9, 5, berry, 'stall')
@@ -113,6 +123,7 @@ export function inside(a, pad = 18) {
   const dy = halfDepth * 20 - 10 - pad
   a.x = Math.max(400 - dx, Math.min(400 + dx, a.x))
   a.y = Math.max(274 - dy, Math.min(274 + dy, a.y))
+  if (a.station) port.keep(a,pad)
   return pushOutside(a, pad, a.station ? stationWalls : walls)
 }
 export function pushOutside(a, pad, obstacles) {

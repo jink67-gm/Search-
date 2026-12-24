@@ -1,4 +1,4 @@
-import { disguises, candyWalls, moveBody, gardenBarriers, bridges, gardenWidth, gardenDepth, festival, island, islandCamera, pads, propMotions, regularMotions, scan, separate, constrain } from './public/rules.js'
+import { sizeMotions, disguises, candyWalls, moveBody, gardenBarriers, bridges, gardenWidth, gardenDepth, festival, island, islandCamera, pads, propMotions, regularMotions, scan, separate, constrain } from './public/rules.js'
 import { randomInt } from 'node:crypto'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -55,6 +55,7 @@ test('game assets load and private files stay outside the public site', async (t
         'app',
         'world',
         'rules',
+        'layout',
         'museum',
         'station',
         'spaceport',
@@ -126,10 +127,10 @@ test('two students play, reconnect, calm, scan and restart', async (t) => {
   assert.ok(first.carrot)
   assert.equal(new Set(roles[i].choices).size, 2)
   hide.send('reroll')
-  hide.send('choose', { move: roles[i].choices[1] })
+  hide.send('choose', { move: roles[i].choices[0] })
   const picked = await hide.next(
     'frame',
-    (m) => m.chosen === roles[i].choices[1],
+    (m) => m.locked && m.chosen === roles[i].choices[0],
   )
   assert.deepEqual(picked.choices, roles[i].choices)
   assert.equal((await find.next('frame')).choices, undefined)
@@ -414,7 +415,7 @@ test('solo hiding has no hunter, deadline or scans and supports actions, calm an
     const delayed = await s.next('frame', (f) => !f.calm)
     assert.ok(delayed.clue >= m.clue + 9)
     assert.equal(delayed.beam, null)
-    const move = room.choices[1]
+    const move = room.choices[0]
     s.send('choose', { move })
     s.send('perform')
     const active = await s.next('frame', (f) =>
@@ -646,23 +647,23 @@ test('team markers, sprint, bunny jump, full gauge and last 15 seconds use serve
   const half = await a.next('frame', (m) => m.secondHalf)
   assert.equal(half.locked, false)
   assert.equal(new Set([...half.choices, ...one.choices]).size, 4)
-  a.send('choose', { move: half.choices[1] })
-  const picked = await a.next('frame', (m) => m.locked)
-  assert.equal(picked.chosen, half.choices[1])
   a.send('choose', { move: half.choices[0] })
+  const picked = await a.next('frame', (m) => m.locked)
+  assert.equal(picked.chosen, half.choices[0])
+  a.send('choose', { move: half.choices[1] })
   a.send('reroll')
   // The randomized gauge can take up to 16.5s. After 10s the new
   // gesture is either already playing or ready for manual activation.
   advance(10000)
   const readyFrame = await a.next('frame', (m) => m.seconds === 20)
-  if (self(readyFrame, one.me)[3] !== half.choices[1]) {
+  if (self(readyFrame, one.me)[3] !== half.choices[0]) {
     assert.ok(readyFrame.charge >= 50)
     a.send('perform')
-    await a.next('frame', (m) => self(m, one.me)[3] === half.choices[1])
+    await a.next('frame', (m) => self(m, one.me)[3] === half.choices[0])
   }
   advance(4700)
   const later = await a.next('frame', (m) => m.seconds === 16)
-  assert.equal(later.chosen, half.choices[1])
+  assert.equal(later.chosen, half.choices[0])
   assert.deepEqual(later.choices, half.choices)
   const shoot = () => hunter.send('scan', { yaw: 0, pitch: -0.3 })
   shoot()
@@ -801,10 +802,10 @@ test('only a midpoint draw can offer a prop, always as an optional second card',
       assert.equal(limit, 5)
       return n
     }
-    deal(actor, false, roll)
+    deal(actor, false, roll, () => 1)
     const first = actor.choices
     assert.ok(first.every((m) => regularMotions.includes(m)))
-    deal(actor, true, roll)
+    deal(actor, true, roll, () => 1)
     assert.equal(new Set([...first, ...actor.choices]).size, 4)
     assert.equal(actor.chosen, actor.choices[0])
     assert.ok(regularMotions.includes(actor.chosen))
@@ -984,7 +985,7 @@ test('festival and rescue maps keep every lane connected around solid cover', ()
     assert.equal(free.size, 0)
   }
   assert.ok(scan({ festival: true, x: 376, y: 450 }, [{x: 400, y: 128}], 0, 0.12).blocked)
-  assert.equal(island.length-1+candyWalls.length, 18)
+  assert.equal(island.length-1+candyWalls.length, 26)
   assert.equal(pads.length, 2)
   for (const [px, y] of pads) {
     for (let x = 400-gardenWidth*10+25; x <= 400+gardenWidth*10-25; x+=5) {
@@ -1145,7 +1146,7 @@ test('hard offers a prop on four of five rolls at both selections without repeat
         assert.equal(limit, 5)
         rolls++
         return n
-      })
+      }, () => 1)
       assert.equal(rolls, 1)
       assert.equal(actor.choices.filter(m => propMotions.includes(m)).length, n < 4 ? 1 : 0)
       assert.ok(actor.choices.some(m => regularMotions.includes(m)))
@@ -1208,16 +1209,17 @@ test('a disguise survives release, walking, jumping and midpoint until the next 
   const send = (cmd,move) => handle(player.ws,{cmd,move})
   send('choose','armchair')
   send('perform')
-  assert.ok(a.perform)
+  assert.ok(!a.perform)
   send('release')
-  assert.equal(a.perform,false)
+  send('calm')
+  assert.equal(a.clue,now+60000)
   a.tx+=60
   tick(room,now+100)
   assert.equal(host.frame.actors[0][3],'walk')
   assert.equal(host.frame.actors[0][7],'armchair')
-  a.jumpAt=now+200
+  send('bunnyJump')
   tick(room,now+250)
-  assert.equal(player.frame.actors[0][3],'bunnyJump')
+  assert.notEqual(player.frame.actors[0][3],'bunnyJump')
   assert.equal(player.frame.actors[0][7],'armchair')
   tick(room,now+1500)
   assert.equal(player.frame.secondHalf,true)
@@ -1246,7 +1248,7 @@ test('the prop store has balanced furniture rows and 42 clear hiding spots', () 
     }
     assert.equal(furniture.length,count)
     for (const form of disguises)
-      assert.equal(furniture.filter(b => b.form === form).length,count/6)
+      assert.ok([10,11].includes(furniture.filter(b => b.form === form).length))
     const rows = []
     for (const b of furniture) {
       const first = rows.at(-1)?.[0]
@@ -1349,6 +1351,7 @@ test('all rescue destinations have room for the whole button on candy island', (
 })
 
 test('prop rooms share a showroom, preserve it on resume and restore prior settings', async t => {
+  t.mock.timers.enable({apis:['Date'],now:1000000})
   const { open } = await setup(t)
   const host = await open(), student = await open()
   host.send('create', {pin:process.env.TEACHER_PIN})
@@ -1374,6 +1377,17 @@ test('prop rooms share a showroom, preserve it on resume and restore prior setti
   assert.equal(first.actors.length,1)
   assert.ok(first.choices.every(m=>disguises.includes(m)))
   assert.equal(first.actors[0][7],first.choices[0])
+  assert.equal(shop.blind,20)
+  assert.equal(first.hiding,20)
+  assert.equal(first.charge,undefined)
+  assert.ok(!first.carrot)
+  t.mock.timers.tick(19999)
+  assert.deepEqual((await host.next('frame',m=>m.blind===1)).actors,[])
+  t.mock.timers.tick(1)
+  await host.next('frame',m=>!m.blind)
+  const hidden = await student.next('frame',m=>!m.hiding)
+  assert.equal(hidden.signal,0)
+  assert.equal(hidden.actors[0][7],first.choices[0])
   student.close()
   const again = await open()
   again.send('resume',{code,token})
@@ -1385,4 +1399,77 @@ test('prop rooms share a showroom, preserve it on resume and restore prior setti
   const normal = await set('mode','classic')
   assert.ok(normal.festival && !normal.indoor)
   assert.equal(normal.difficulty,'hard')
+})
+
+import {port, plaza, moon, candy} from './public/layout.js'
+
+test('each shoreline has real cutouts and players stay on the floor at every turn', () => {
+  for (const [plan,map] of [[port,{indoor:true,station:true}],[plaza,{}],[moon,{festival:true}],[candy,{rescue:true}]]) {
+    assert.ok(new Set(plan.rows.map(([n,s,l,r])=>r-l)).size >= 3)
+    for (const [n,s,l,r] of plan.rows) {
+      for (const sign of [-1,1]) {
+        const edge = sign === 1 ? r : l
+        const z=(n+s)/2
+        assert.ok(!plan.contains(edge+sign,z))
+        const p=constrain({...map,x:400+20*(edge+sign*3),y:274+20*z})
+        assert.ok(plan.contains((p.x-400)/20,(p.y-274)/20))
+        for(let i=0;i<40;i++) {
+          moveBody(p,sign*7,i<20 ? 6 : -6)
+          constrain(p)
+          assert.ok(plan.contains((p.x-400)/20,(p.y-274)/20))
+        }
+      }
+    }
+  }
+})
+
+test('size cards are passive until a new selection and leave an active alternative', t=>{
+  const now=1000000
+  t.mock.timers.enable({apis:['Date'],now})
+  for (const move of sizeMotions) {
+    const a={id:0,x:400,y:560,tx:400,ty:560,special:true,period:15000,clue:now+15000}
+    deal(a,false,()=>1,()=>0)
+    assert.ok(regularMotions.includes(a.choices[0]))
+    assert.ok(sizeMotions.includes(a.choices[1]))
+    a.choices[1]=move
+    const host={hunter:{id:-1,x:400,y:620,tx:400,ty:620}}
+    const player={actor:a}
+    const room={host,players:[player],actors:[a],detectives:[host],started:now,
+      end:now+60000,phase:'play',mode:'classic',nextSignal:now+20000,signalEnd:0}
+    for (const p of [host,player]) {
+      p.room=room
+      p.ws={user:p,readyState:1,send:msg=>{p.frame=JSON.parse(msg)}}
+    }
+    handle(player.ws,{cmd:'choose',move})
+    handle(player.ws,{cmd:'perform'})
+    tick(room,now+20000)
+    const size=move==='grow'?1.5:0.6
+    assert.equal(host.frame.actors[0][8],size)
+    assert.equal(player.frame.size,size)
+    assert.equal(player.frame.signal,0)
+    assert.equal(player.frame.charge,undefined)
+    assert.ok(!player.frame.performing)
+    tick(room,now+30000)
+    assert.equal(player.frame.locked,false)
+    assert.equal(player.frame.size,size)
+    t.mock.timers.setTime(now+30100)
+    handle(player.ws,{cmd:'choose',move:a.choices[0]})
+    tick(room,now+30100)
+    assert.equal(player.frame.size,undefined)
+    assert.equal(player.frame.charge,0)
+    t.mock.timers.setTime(now)
+  }
+})
+
+test('the reticle can look over a miniature and hit the tip of a tall prop',()=>{
+  const h={x:376,y:439}
+  for (const item of [{form:'mug'},{size:0.6}]) {
+    const a={x:400,y:360,...item}
+    assert.equal(scan(h,[a],0,0.1).target,null)
+    assert.equal(scan(h,[a],0,0.35).target,a)
+  }
+  for (const item of [{form:'pencil'},{size:1.5}]) {
+    const a={x:400,y:360,...item}
+    assert.equal(scan(h,[a],0,-0.1).target,a)
+  }
 })

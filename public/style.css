@@ -1146,3 +1146,5 @@ dialog {
   color: #ffdb48;
   text-shadow: 0 0.05em #a44928;
 }
+
+#reels :is([data-move=grow],[data-move=shrink]) span { width: auto; padding-inline: .45em; border-radius: 1em; }

@@ -3,7 +3,7 @@ import { settings, toggle, setPlaying, cue } from './audio.js'
 import qrcode from './qr.js'
 import { area } from './museum.js'
 import { createWorld } from './world.js'
-import { moves, festivalArea } from './rules.js'
+import { moves, festivalArea, sizeScales } from './rules.js'
 const $ = (s) => document.querySelector(s)
 const sensitivity = { touch: 100, mouse: 100 }
 for (const device of Object.keys(sensitivity)) {
@@ -109,10 +109,11 @@ $('#help').onclick = () => {
   show(`<h2>게임 방법</h2><div style="text-align:left">
  <p>① 선생님이 만든 방의 번호 6자리와 별명을 입력해요. 선생님도 같이 할 수 있어요. 술래보다 참가자가 한 명 이상 더 있어야 시작해요.</p>
  <p>② 게임 화면을 한 번 클릭한 뒤 마우스로 둘러봐요. Esc를 누르면 커서가 돌아와요. WASD나 방향키로 움직여요. 태블릿에서는 드래그로 둘러보고 왼쪽 스틱으로 움직여요. 달리기 버튼이나 Shift를 꾹 누르고 움직여요. 우주 정거장의 민트색 통로에서는 모두 1.5배 빨라져요. 걸을 때나 쉴 때 스태미나가 다시 차요.</p>
- <p>③ 교실 대전에서 탐정은 처음 5초 동안 눈을 감고 기다려요. <b>빨간 탐정</b>은 제한 시간 안에 특별한 동작을 하는 노란 로봇을 찾아요. 중앙 조준선을 맞추고 클릭이나 스페이스바로 스캔해요. 키보드로는 J·L로 좌우, I·K로 위아래를 조준하고 F로 확대해요. 터치 화면에서는 스캔 버튼을 누른 채 조준하고 손을 떼면 스캔해요. 틀리면 5초 쉬어요. 마지막 15초에는 스캔 버튼이나 스페이스바를 길게 눌러 쉬지 않고 쏠 수 있어요.</p>
+ <p>③ 교실 대전에서 탐정은 처음 5초 동안 기다려요. 소품 모드는 20초예요. <b>빨간 탐정</b>은 제한 시간 안에 특별한 동작을 하는 노란 로봇을 찾아요. 중앙 조준선을 맞추고 클릭이나 스페이스바로 스캔해요. 키보드로는 J·L로 좌우, I·K로 위아래를 조준하고 F로 확대해요. 터치 화면에서는 스캔 버튼을 누른 채 조준하고 손을 떼면 스캔해요. 틀리면 5초 쉬어요. 마지막 15초에는 스캔 버튼이나 스페이스바를 길게 눌러 쉬지 않고 쏠 수 있어요.</p>
  <p>④ <b>숨는 친구</b>는 벽과 진열대를 이용해 숨을 수 있어요. 룰렛이 멈추면 로봇 두 대를 보고 하나를 골라요. 고른 동작은 계속 유지돼요. 경기 절반이 지나면 딱 한 번 다시 골라요. 고르지 않으면 첫 동작 때 1번으로 정해져요. E키나 동작 버튼을 누르는 동안 동작을 하며 게이지가 줄어요. 떼면 멈추고 게이지가 다시 차요. 꽉 차면 선택한 동작이 더 크고 길게 나와요. 친구 머리 위 민트색 ◆ 표시는 숨는 친구끼리만 보여요. 진정하기는 한 번만 10초, 당근은 3초씩 늦춰요.</p>
  <p><b>하드 모드</b>에서는 시작과 중간에 각각 80% 확률로 웃긴 소품 동작이 하나 나와요. 두 카드를 보고 골라요!</p>
- <p><b>소품 모드</b>에서는 소품 백화점에 숨어요. 물건 카드를 고르면 바로 변신해요. 버튼을 떼도 다음 카드를 고를 때까지 그대로예요. 동작 버튼을 꾹 눌러 몸을 흔들면 게이지가 내려가요. 주변 가구 옆에 멈추면 같은 방향을 바라봐요. 진짜 물건에도 조준선이 반응하니 탐정은 움직임을 잘 살펴보세요!</p>
+ <p><b>크기 카드</b>가 나오면 1.5배로 커지거나 0.6배로 작아질 수 있어요. 다음 카드를 고를 때까지 버튼을 누르지 않아도 유지돼요.</p>
+ <p><b>소품 모드</b>에서는 소품 백화점에 숨어요. 물건 카드를 고르면 바로 변신해요. 교실 대전에서 처음 20초 동안 숨고, 중반에 새 카드를 고를 때까지 모습을 유지해요. 동작 게이지와 토끼 신호는 없어요. 주변 가구 옆에 멈추면 같은 방향을 바라봐요. 진짜 물건에도 조준선이 반응하니 탐정은 움직임을 잘 살펴보세요!</p>
  <p>⑤ <b>토끼 점프 미션</b> 신호음이 울리면 주민들이 귀를 쫑긋 세우고 한 번 뛰어요. 숨는 친구는 5초 안에 점프 버튼이나 R을 한 번 눌러요. 혼자 뛰지 않으면 탐정의 눈에 띌 수 있어요!</p>
  <p>구출 작전에서는 민트색 탈출 버튼 A·B 중 하나를 5초 동안 밟아요. 혼자 남으면 3초면 돼요! 탐정이 버튼 7m 안에 머물면 8초 뒤에 경고가 뜨고 12초가 되면 버튼이 옮겨져요. 구출 중인 버튼은 그대로 있어요. 먼저 잡힌 친구 한 명이 풀려나고 4초간 보호받아요.</p>
  <p>감염 술래잡기에서는 잡히면 빨간 탐정으로 변해요. 5초 뒤부터 친구를 찾아요!</p>
@@ -420,7 +421,7 @@ function teacherLobby() {
   if (rescue) $('#status').textContent = count < state.hunterCount + 2
     ? '술래 외에 숨는 친구가 2명 이상 필요해요.'
     : '구출은 5초, 마지막 한 명은 3초! 버튼을 지키면 위치가 바뀌어요.'
-  if (props && ready) $('#status').textContent = '물건 126개 사이에 숨어요! 시작과 중반에 변신을 골라요.'
+  if (props && ready) $('#status').textContent = '처음 20초 동안 물건 126개 사이에 숨어요!'
   if ($('#joined')) $('#joined').textContent = names.length + '명 입장'
   function options(id, pairs, value) {
     const sel = $('#' + id)
@@ -510,6 +511,7 @@ function render() {
   world?.setRound(null)
   until = 0
   const { phase, host, code, names, solo, role, detective, result } = state
+  const props = state.mode === 'props'
   setPlaying(phase === 'play')
   const out =
     '<button id="exit">' + (host && !solo ? '방 닫기' : '나가기') + '</button>'
@@ -532,7 +534,7 @@ function render() {
  ${result.champions?.length ? '<strong>🏆 최후의 생존자 · ' + result.champions.join(', ') + '</strong>' : ''}
  ${state.mode === 'rescue' ? '<strong>구출 성공 ' + result.rescues + '회</strong>' : ''}
  <p>탐정 · ${detective}<br>찾은 친구 ${result.found} / ${result.total}명 · 실수 ${result.miss}번 · ${result.points}점</p>
- <div class="list">${result.scores.map((s) => '<span>' + s.name + ' · ' + (s.saves ? '구출 ' + s.saves + '회 · ' : '') + (s.found ? '발견' : '숨기 성공') + (solo ? '' : ' · 당근 ' + s.collected + '개') + ' · ' + s.points + '점</span>').join('')}</div>
+ <div class="list">${result.scores.map((s) => '<span>' + s.name + ' · ' + (s.saves ? '구출 ' + s.saves + '회 · ' : '') + (s.found ? '발견' : '숨기 성공') + (solo || props ? '' : ' · 당근 ' + s.collected + '개') + ' · ' + s.points + '점</span>').join('')}</div>
  ${host ? '<button class="gold" id="again">' + (solo ? '다시 연습하기' : '대기실로 돌아가기') + '</button>' : '<p>선생님이 다음 판을 준비하고 있어요.</p>'}${out}</section>`
     if (host) $('#again').onclick = () => send('again')
     cue('finish')
@@ -548,11 +550,11 @@ function render() {
             ? '연습 · 숨는 친구'
             : '숨는 친구'
     room.innerHTML = `<section id="arena">
-      ${state.blind ? '<div id="headStart"><div>친구들이 숨고 있어요<strong>5</strong>잠시 후 탐정 출발!</div></div>' : ''}
+      ${state.blind ? `<div id="headStart"><div>친구들이 숨고 있어요<strong>${state.blind}</strong>잠시 후 탐정 출발!</div></div>` : ''}
       <div class="hud"><strong>${label}</strong> <span id="area"></span><div id="count"></div></div>
       <div id="time"></div>
       ${role !== 'watch' ? '<button id="run" aria-label="달리기" aria-keyshortcuts="Shift" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h6l6 8-6 8H2l6-8zm10 0h5l6 8-6 8h-5l6-8z"/></svg><span></span><meter id="stamina" aria-label="스태미나" max="100" value="100"></meter></button>' : ''}
-      ${role === 'hide' ? '<button id="bunnyJump" class="gold" aria-keyshortcuts="R" hidden></button>' : ''}
+      ${role === 'hide' && !props ? '<button id="bunnyJump" class="gold" aria-keyshortcuts="R" hidden></button>' : ''}
       <div id="corner"><div><button id="playSound"></button>${host && !solo ? '<button id="manage">학생 관리</button><button id="stop">라운드 종료</button>' : out}</div>
       <canvas id="radar" width="200" height="116"></canvas></div>
       <div id="hint"><span id="info" role="status"></span></div>
@@ -569,9 +571,9 @@ function render() {
       <button id="ghostUp">↑ 위로</button><button id="ghostDown">↓ 아래로</button></div>
       </section><section id="control">
       <div class="rollHeader"><span id="charge"></span>${solo ? '<button id="reroll" disabled>↻ 다시 돌리기</button>' : ''}</div>
-      <div id="meter"><div></div></div>
+      ${props ? '' : '<div id="meter"><div></div></div>'}
       <div id="reels">${[1, 2].map((n) => '<button disabled data-move=""><span>' + n + '</span></button>').join('')}</div>
-      <div class="choices"><button id="perform" disabled>E 꾹 누르기</button><button id="calm">Q 진정하기</button></div></section>`
+      ${props ? '' : '<div class="choices"><button id="perform" disabled>E 꾹 누르기</button><button id="calm">Q 진정하기</button></div>'}</section>`
           : ''
       }
     </section>`
@@ -582,9 +584,9 @@ function render() {
         roster()
       }
     if ($('#stop')) $('#stop').onclick = () => send('stop')
-    if ($('#calm')) {
+    if ($('#reels')) {
       if ($('#reroll')) $('#reroll').onclick = () => send('reroll')
-      $('#calm').onclick = () => send('calm')
+      if ($('#calm')) $('#calm').onclick = () => send('calm')
       for (const b of document.querySelectorAll('[data-move]'))
         b.onclick = () => {
           send('choose', { move: b.dataset.move })
@@ -612,6 +614,8 @@ function updateReels(acting, freePractice) {
     if (!frame.locked) cue('roll')
     cards.forEach((card, i) => {
       card.dataset.move = frame.choices[i]
+      const scale = sizeScales[frame.choices[i]]
+      card.querySelector('span').textContent = scale ? scale + '×' : i + 1
       card.ariaLabel = i + 1 + '번 ' + moves[frame.choices[i]]
     })
   }
@@ -623,6 +627,14 @@ function updateReels(acting, freePractice) {
     card.setAttribute('aria-pressed', String(picked))
   })
   if (freePractice) $('#reroll').disabled = rolling
+  if (frame.size) {
+    $('#charge').textContent = rolling ? '돌리는 중…' : frame.locked ? moves[frame.chosen] : '새 카드 선택'
+    return
+  }
+  if (state.mode === 'props') {
+    $('#charge').textContent = rolling ? '돌리는 중…' : frame.locked ? '변신 완료' : '물건 선택'
+    return
+  }
   $('#charge').textContent = rolling
     ? '돌리는 중…'
     : (frame.locked ? '게이지' : frame.secondHalf ? '다시 선택' : '동작 선택') +
@@ -741,18 +753,25 @@ function update() {
     if (frame.ghost) $('#area').textContent = ''
     info = alive ? '' : '◀ ▶ 친구 보기 · 이동하면 자유 비행'
     if (freePractice && !state.station) info = '자유 연습 · 술래와 시간 제한이 없어요.'
-    if (self?.[7]) info = frame.locked ? '변신 중 · 동작을 꾹 눌러 흔들어요!' : '변신할 물건을 골라요!'
-    const bunnyJump = $('#bunnyJump')
-    bunnyJump.hidden = !alive || !frame.signal
-    if (!bunnyJump.hidden)
-      bunnyJump.textContent = (touchInput ? '토끼 점프' : 'R 토끼 점프') +
-        ' · ' + frame.signal + '초'
-    $('#control').hidden = !alive
+    const props = state.mode === 'props'
+    $('#control').hidden = !alive || ((props || frame.size) && frame.locked && !freePractice)
     if (alive) updateReels(acting, freePractice)
-    const full = acting && self[6] && self[3] !== 'bunnyJump'
-    $('#meter').classList.toggle('full', !!full)
-    $('#meter div').style.width = frame.charge + '%'
-    $('#calm').disabled = !frame.calm || full || frame.performing
+    if (props && alive) {
+      info = frame.hiding ? '탐정 출발까지 ' + frame.hiding + '초 · 숨을 곳을 찾아요!' :
+        frame.locked ? '' : '변신할 물건을 골라요!'
+    }
+    if (!props) {
+      $('#meter').hidden = $('.choices').hidden = !!frame.size
+      const bunnyJump = $('#bunnyJump')
+      bunnyJump.hidden = !alive || !frame.signal
+      if (!bunnyJump.hidden)
+        bunnyJump.textContent = (touchInput ? '토끼 점프' : 'R 토끼 점프') +
+          ' · ' + frame.signal + '초'
+      const full = acting && self[6] && self[3] !== 'bunnyJump'
+      $('#meter').classList.toggle('full', !!full)
+      if (!frame.size) $('#meter div').style.width = frame.charge + '%'
+      $('#calm').disabled = !frame.calm || full || frame.performing
+    }
     $('#stick').hidden = !alive && !frame.ghost
   }
   if (state.station && !frame.cooldown && onLane((x - 400) / 20, (y - 274) / 20))

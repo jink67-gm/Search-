@@ -1,15 +1,16 @@
+import { moon as gardenPlan, candy as candyPlan, plaza as townPlan } from './layout.js'
 import { spaceport } from './spaceport.js'
 import { stationWalls, lanes } from './station.js'
 import { showroomNames, elevation, walls, halls, clearance, visible, halfWidth, halfDepth } from './museum.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from './rounded.js'
 import {
-  gardenWidth, gardenDepth, bridges, gardenWalls, candyWalls, water, constrain,
+  gardenWidth, gardenDepth, bridges, townWalls, gardenWalls, candyWalls, water, constrain,
   zones, island, festival, pads, padRadius, islandCamera,
   aimCamera,
   scan,
   moves,
-  propMotions, disguises,
+  propMotions, disguises, formHeight, sizeScales,
   regularMotions,
   motionDurationMs,
   bunnyJumpMs,
@@ -502,6 +503,62 @@ function makeDisguise(kind) {
       }
       box(gold,0.38,1.24,0.53,0.56,0.38,0.06,0.03).z=0.22
       break
+    case 'mug':
+      cyl(0x23c4b4,0,0.35,0,0.36,0.7,1.16)
+      cyl(cream,0,0.71,0,0.42,0.07)
+      cyl(0x753e27,0,0.75,0,0.35,0.01)
+      for (let i=0;i<=10;i++) {
+        const a=i*Math.PI/10
+        ball(0x23c4b4,0.38+0.23*Math.sin(a),0.4+0.2*Math.cos(a),0,0.078)
+      }
+      for (const x of [-0.14,0.14]) ball(dark,x,0.42,0.37,0.045)
+      ball(gold,0,0.33,0.39,0.09,0.045,0.04)
+      break
+    case 'toycar':
+      box(coral,0,0.32,0,1.35,0.32,0.77,0.12)
+      box(blue,-0.07,0.51,0,0.75,0.36,0.62,0.12)
+      box(coral,-0.07,0.69,0,0.72,0.08,0.61,0.04)
+      for (const s of [-1,1]) {
+        ball(cream,0.65,0.36,s*0.22,0.06,0.085,0.09)
+        for (const x of [-0.42,0.42]) {
+          cyl(dark,x,0.19,s*0.38,0.19,0.15).x=Math.PI/2
+          cyl(gold,x,0.19,s*0.46,0.09,0.02).x=Math.PI/2
+        }
+      }
+      break
+    case 'giftbox':
+      box(0xdc3988,0,0.4,0,0.87,0.8,0.87,0.05)
+      box(0xff77b6,0,0.75,0,0.94,0.18,0.94,0.04)
+      for (const s of [-1,1]) ball(gold,s*0.18,0.94,0,0.23,0.11,0.13).z=s*0.44
+      box(gold,0,0.43,0,0.16,0.86,0.95)
+      box(gold,0,0.43,0,0.95,0.86,0.16)
+      break
+    case 'pencil':
+      cyl(0xff6990,0,0.22,0,0.56,0.44)
+      cyl(0xb5cfde,0,0.6,0,0.59,0.37)
+      for (const y of [0.5,0.7]) cyl(0x7594ad,0,y,0,0.6,0.05)
+      cyl(0xffaf10,0,2.27,0,0.61,3,1,6)
+      cyl(0xffddaa,0,4.2,0,0.61,0.88,0.3,6)
+      cyl(dark,0,4.81,0,0.19,0.38,0,6)
+      break
+    case 'sundae':
+      cyl(0xd98638,0,0.99,0,0.19,1.98,4.3)
+      cyl(0xffbe61,0,1.9,0,0.87,0.21)
+      for (const [i,color] of [0x36caa4,0xff86aa,cream].entries()) {
+        const y=2.36+i*0.74
+        ball(color,0,y,0,0.95-i*0.09,0.65,0.95-i*0.09,18)
+        for (let j=0;j<10;j++) {
+          const a=j*Math.PI/5, r=0.8-i*0.09
+          ball(color,r*Math.sin(a),y-0.22,r*Math.cos(a),0.18)
+        }
+      }
+      ball(0xe52a49,0,4.49,0,0.22)
+      break
+    case 'brush':
+      box(0x278ae5,0,2.42,0,0.69,4.84,0.39,0.18)
+      box(0x5cf1d9,0,1.32,0.18,0.49,2.26,0.13,0.065)
+      for (let j=0;j<6;j++) box(j%3 ? cream : 0x8cffff,0,3.59+j*0.21,0.53,0.62,0.18,0.75,0.05)
+      break
     case 'radio':
       for (const s of [-1,1]) {
         box(dark,s*0.64,0.13,0,0.26,0.26,0.55)
@@ -521,7 +578,7 @@ function makeDisguise(kind) {
 }
 
 // Render the same geometry and contact shadow for scenery and transformed robots.
-// Batch the scenery so all 126 objects need only seven draw calls.
+// Batch the scenery so all 126 objects need one draw call per shape plus shadows.
 function furnishedRoom(state) {
   const group = new T.Group()
   function batch(source, items) {
@@ -551,7 +608,7 @@ function disguiseTemplate(form) {
   return propTemplates.get(form)
 }
 
-function showDisguise(model, form, move, t, elapsed, big) {
+function showDisguise(model, form) {
   if (model.disguise && model.disguise.name !== form) {
     model.remove(model.disguise)
     model.disguise = null
@@ -564,19 +621,11 @@ function showDisguise(model, form, move, t, elapsed, big) {
     model.disguise.name = form
     model.add(model.disguise)
   }
-  const obj = model.disguise
-  const shaking = move === form
-  const step = move === 'run' ? 14 : move === 'walk' ? 10 : 0
-  const wave = shaking ? Math.sin(elapsed * (big ? 14 : 9)) : 0
-  const jump = move === 'bunnyJump' ? Math.sin(Math.PI*Math.min(1,elapsed*1000/bunnyJumpMs))**2 : 0
-  obj.rotation.z = wave*(big ? 0.38 : 0.14) + 0.045*Math.sin(t*step)
-  obj.position.y = 1.45*jump + Math.abs(obj.rotation.z)*0.75
-  obj.scale.setScalar(1 + (big && shaking ? 0.19*wave**2 : 0))
 }
 
 function pose(model, t, move, hero = false, elapsed = 0, big = false, dt = 0) {
   const form = model.userData.form
-  showDisguise(model, form, move, t, elapsed, big)
+  showDisguise(model, form)
   if (form) return
   // Keep one continuous stride clock across gait changes and network updates.
   const gait = model.gait ??= { phase: 0, weight: 0, run: 0 }
@@ -1079,13 +1128,26 @@ function createReels(template) {
           actor.position.y = (travel - index - j) * 4.3
           actor.rotation.y = i ? -0.32 : 0.32
           actor.userData.form = disguises.includes(action) ? action : null
-          pose(actor, time, action, false, time)
+          const height = formHeight[action]
+          actor.scale.setScalar(height ? Math.min(2.5, 3.6 / height) : Math.min(1.13, sizeScales[action] ?? 1))
+          pose(actor, time, sizeScales[action] ? '' : action, false, time)
         }
         view.setViewport(i * 240, 0, 240, 200)
         view.setScissor(i * 240, 0, 240, 200)
         view.render(stage, camera)
       }
     },
+  }
+}
+function fence(plan,rail,post) {
+  for (const b of plan.edges) {
+    const x=X(b.x), z=Z(b.y), w=b.w/10, d=b.d/10
+    rail(x,z,w,d)
+    const n=Math.ceil(Math.max(w,d)/2)
+    for (let i=0;i<n;i++) {
+      const f=(i+0.5)/n-0.5
+      post(x+(w>d?w*f:0), z+(d>w?d*f:0), i, w>d)
+    }
   }
 }
 function lanternGarden(scene) {
@@ -1100,10 +1162,11 @@ function lanternGarden(scene) {
   }
   const W = gardenWidth/2, D = gardenDepth/2
   box(0x123a57, 0, -0.42, 0, 230, 0.5, 190)
-  box(0x245c56, 0, -0.13, 0, gardenWidth, 0.25, gardenDepth)
+  for (const [n,s,l,r] of gardenPlan.rows) box(0x245c56,(l+r)/2,-0.13,(n+s)/2,r-l,0.25,s-n)
   // The north market is paved in plum brick. A gold route leads to the water.
   for (let x = 1-W; x < W; x += 2)
     for (let z = 1-D; z < D; z += 2) {
+      if (!gardenPlan.contains(x,z)) continue
       const ring = Math.abs(Math.abs(x)-59)<3 || Math.abs(Math.abs(z)-35)<3
       const lane = ring || Math.abs(x) < 4 || bridges.some(b => Math.abs(z-b)<3 && x > 0)
       const north = z < -12 && x >= -26 && x < 28
@@ -1112,18 +1175,29 @@ function lanternGarden(scene) {
     }
   for (const s of [-1, 1]) {
     box(0xd79968, s*3.85, 0.022, 0, 0.15, 0.02, gardenDepth)
-    for (let j = 0; j < 2; j++) {
-      const length = j ? D : W
-      for (let i = -length; i <= length; i += 2) {
-        const x = j ? s*W : i, z = j ? i : s*D
-        cyl(wood, x, 0.66, z, 0.12, 1.35)
-        ball(gold, x, 1.39, z, 0.15)
-        if (i % 6 === 0) lantern(x, 1.78, z, i+60)
-        const h = 7 + 6*Math.cos(i*3.7)**2
-        cyl(0x214659, x*1.22, h/2-1, z*1.35, 4.2, h, 0.04, 7)
-      }
-      for (const y of [0.48, 1.12])
-        box(0xc64942, j ? s*W : 0, y, j ? 0 : s*D, j ? 0.14 : gardenWidth, 0.15, j ? gardenDepth : 0.14)
+  }
+  fence(gardenPlan,(x,z,w,d)=>{
+    for (const y of [0.48,1.12]) box(0xc64942,x,y,z,w,0.15,d)
+  },(x,z,i)=>{
+    cyl(wood,x,0.66,z,0.12,1.35)
+    ball(gold,x,1.39,z,0.15)
+    if (i%3===1) lantern(x,1.78,z,i)
+  })
+  for (let i=0;i<60;i++) {
+    const h=7+6*Math.cos(i*3.7)**2
+    cyl(0x214659,99*Math.sin(i*2.4),h/2-1,71*Math.cos(i*2.4),5,h,0.04,7)
+  }
+  // Strings of lanterns guide players towards the riverside.
+  for (const [x,z,u,v] of [[-47,20,-19,23],[15,32,49,10],[-8,30,15,32],[-22,-23,16,-25]]) {
+    for (let i=1; i<=16;i++) {
+      const t=i/16
+      const y=8-1.7*Math.sin(Math.PI*t)
+      if (i<16) lantern(x+t*(u-x),y,z+t*(v-z),i)
+      const prev=8-1.7*Math.sin(Math.PI*(t-1/16))
+      const length=Math.hypot(u-x,v-z)/16
+      const rotation=box(wood,x+(t-1/32)*(u-x),0.45+(y+prev)/2,z+(t-1/32)*(v-z),Math.hypot(length,y-prev),0.065,0.065)
+      rotation.y=-Math.atan2(v-z,u-x)
+      rotation.z=Math.atan2(y-prev,length)
     }
   }
   // Lily pads, floating lights and three timber crossings.
@@ -1155,7 +1229,32 @@ function lanternGarden(scene) {
   }
   for (const b of gardenWalls) {
     const x = X(b.x), z = Z(b.y), w = b.w/10, d = b.d/10
-    if (b.kind === 'stall') {
+    if (b.kind === 'inn') {
+      box(wood,x,3.1,z,w,6.2,d)
+      for (const side of [-1,1]) {
+        const v=z+side*d/2
+        for (const y of [1.9,4.8]) {
+          box(0xffb759,x,y,v,w-0.8,1.8,0.08)
+          for (let i=0;i<10;i++) box(wood,x+(i-4.5)*(w-0.8)/10,y,v,0.09,2,0.16)
+          box(wood,x,y,v,w,0.1,0.2)
+        }
+        box(jade,x,1.45,v+side*0.1,2.2,2.9,0.1)
+        for (const k of [-1,1]) lantern(x+k*1.7,2.4,v+side*0.37,0)
+      }
+      for (const y of [3.2,6.2]) {
+        for (let j=0;j<5;j++) box(tile,x,y+j*0.22,z,w+1.2-j*0.63,0.28,d+1-j*0.72)
+        box(gold,x,y+1.15,z,w-1.2,0.16,0.24)
+      }
+    } else if (b.kind === 'screen') {
+      box(wood,x,1.8,z,w,3.6,d)
+      box(jade,x,1.86,z,w+0.04,2.6,d+0.04)
+      box(tile,x,3.8,z,w+0.4,0.4,d+0.4)
+      for (let i=-2;i<=2;i++) {
+        const u=x+(w>d?i*1.1:0), v=z+(w<d?i*1.1:0)
+        box(wood,u,1.8,v,w>d?0.15:w+0.1,3.6,w>d?d+0.1:0.15)
+        if (!(i%2)) lantern(u,4.56,v,i+4)
+      }
+    } else if (b.kind === 'stall') {
       const paint = x < -6 ? 0xd73e54 : 0x148d91
       box(wood,x,1.5,z,w,3,d)
       for (const side of [-1,1]) {
@@ -1278,16 +1377,33 @@ function candyIsland(scene, template) {
   const { box, cyl, ball, bake } = part(scene)
   const mint = 0x00d6ac, berry = 0xe94574, grape = 0x664889
   box(0x5acde5, 0, -0.7, 0, 240, 1, 240)
-  box(0xc28a52, 0, -0.45, 0, gardenWidth+1, 0.85, gardenDepth+1, 0.4)
-  box(0xffe3aa, 0, -0.1, 0, gardenWidth, 0.2, gardenDepth)
-  for (const side of [-1, 1]) {
-    box(0xffb6af, side*42, 0, 0, 5, 0.018, gardenDepth)
-    box(grape, 0, 0.85, side*halfDepth, gardenWidth, 0.25, 0.28)
-    box(grape, side*halfWidth, 0.85, 0, 0.28, 0.25, gardenDepth)
-    for (let i = -halfWidth; i <= halfWidth; i+=2)
-      ball(i % 4 ? cream : berry, i, 0, side * halfDepth, 1, 0.72, 0.63)
-    for (let i = 2-halfDepth; i < halfDepth; i+=2)
-      ball(i % 4 ? cream : berry, side * halfWidth, 0, i, 0.64, 0.72, 1)
+  for (const [n,s,l,r] of candyPlan.rows) {
+    box(0xc28a52,(l+r)/2,-0.45,(n+s)/2,r-l,0.85,s-n)
+    box(0xffe3aa,(l+r)/2,-0.1,(n+s)/2,r-l,0.2,s-n)
+  }
+  for (const side of [-1,1]) box(0xffb6af,side*42,0,0,5,0.018,72)
+  fence(candyPlan,(x,z,w,d)=>box(grape,x,0.85,z,w,0.25,d),
+    (x,z,i,across)=>ball(i%2 ? cream : berry,x,0,z,across?1:0.64,0.72,across?0.64:1))
+  // Spiral candy paving marks the four districts without blocking a route.
+  for (const [x,z,r,tint] of [[-51,-29,6,0xff8aa2],[52,29,6,0x79e7d4],
+      [26,-29,6,0x79e7d4],[-28,30,5.8,0xff8aa2],[-42,0,5.4,0xff97b6],[42,0,5.4,0x7fe6ce]]) {
+    cyl(cream,x,0.013,z,r,0.012,1,36)
+    for (let i=0;i<48;i++) {
+      const a=i*Math.PI/24, radius=r*(0.44+0.4*(i%8)/8)
+      cyl(tint,x+radius*Math.sin(a),0.024,z+radius*Math.cos(a),r*0.16,0.012,1,10)
+    }
+  }
+  for (let j=1;j<480;j++) {
+    const x=62*Math.sin(j*21.43), z=35*Math.cos(j*9.83)
+    if (!candyPlan.contains(x,z) || Math.abs(Math.abs(z)-18)<3 || Math.abs(Math.abs(x)-42)<3) continue
+    box([0xffac62,0xff98af,0x85dace,cream][j%4],x,0.009,z,0.52,0.016,0.16).y=j*0.9
+  }
+  // High candy arches leave a clear passage between the four castle towers.
+  for (const side of [-1,1]) {
+    box(berry,0,6.45,side*8,14,1.1,1.8)
+    for (let j=-5;j<=5;j++) box(j%2?cream:mint,j,7.18,side*8,0.76,0.6,1.8)
+    for (const k of [-1,1]) for (let j=0;j<3;j++)
+      box(cream,k*(5.6-j*0.6),4.9+j*0.4,side*8,1,0.44,1.8)
   }
   // The plaza joins both switch paths around the jail.
   cyl(0xffb6af, 0, 0, 0, 9, 0.03, 1, 48)
@@ -1330,7 +1446,21 @@ function candyIsland(scene, template) {
   for (const b of candyWalls) {
     const x = X(b.x), z = Z(b.y), w = b.w/10, d = b.d/10
     const frosting = x < 0 ? berry : 0x23b6bc
-    if (b.kind === 'house') {
+    if (b.kind === 'turret') {
+      box(0xffa560,x,3.9,z,w,7.8,d,0.24)
+      for (const y of [0.5,4,7.6]) box(cream,x,y,z,w+0.24,0.4,d+0.24,0.1)
+      for (const k of [-1,1]) {
+        box(grape,x,5.8,z+k*2,1.3,1.9,0.08,0.04)
+        box(grape,x+k*2,5.8,z,0.08,1.9,1.3,0.04)
+      }
+      cyl(frosting,x,9.5,z,3.31,3.6,0.04,4).y=Math.PI/4
+      ball(gold,x,11.44,z,0.42)
+    } else if (b.kind === 'biscuit') {
+      box(0x9b4b32,x,1.86,z,w,3.72,d,0.24)
+      for(const k of [-1,1]) box(0xffb14a,x,1.86,z+k*(d/2-0.1),w,3.72,0.24,0.11)
+      box(mint,x,3.8,z,w+0.12,0.36,d+0.12,0.14)
+      for (let j=-1;j<=1;j++) ball(berry,x+j,4.1,z,0.38)
+    } else if (b.kind === 'house') {
       box(0xb56432, x, 2.25, z, w, 4.5, d, 0.2)
       for (const side of [-1, 1]) {
         // Cookie gables and a pitched roof with scalloped icing.
@@ -1457,9 +1587,22 @@ function town(scene) {
   let seed = 5
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   box(0x9bcf67, 0, -0.23, 0, 120, 0.4, 120)
-  box(0xd9b593, 0, -0.11, 0, 68, 0.18, 40)
+  for (const [n,s,l,r] of townPlan.rows) box(0xd9b593,(l+r)/2,-0.11,(n+s)/2,r-l,0.18,s-n)
+  fence(townPlan,(x,z,w,d)=>box(cream,x,0.75,z,w,0.2,d),
+    (x,z)=>{cyl(0x9c5d42,x,0.58,z,0.13,1.16); ball(gold,x,1.2,z,0.17)})
+  for (const b of townWalls) {
+    const x=X(b.x),z=Z(b.y),color=x>0?0xf06453:0x00ad98
+    box(0xffdc8d,x,1.85,z,5,3.7,4)
+    for (const k of [-1,1]) {
+      box(dark,x,1.9,z+k*2,4,1.5,0.1)
+      box(color,x,1.18,z+k*2,4.5,0.24,0.5)
+      box(color,x+k*1.25,4.35,z,3.35,0.35,4.5).z=-k*0.59
+      for(let j=-3;j<=3;j++) box(j%2 ? cream:color,x+j*0.66,3,z+k*2,0.66,0.4,1)
+    }
+  }
   for (let i = -17; i < 17; i++)
     for (let j = -10; j < 10; j++) {
+      if (!townPlan.contains(2*i+1,2*j+1)) continue
       box(
         Math.abs(i + 0.5) > 10
           ? i < 0
@@ -1548,13 +1691,8 @@ function town(scene) {
     q.g.rotation.y = (side * Math.PI) / 2
     const width = side % 2 ? 21 : 34,
       edge = side % 2 ? 34 : 20
-    q.box(0xffcf7a, 0, 0.17, -edge, width * 2, 0.34, 0.43)
-    for (let x = -width; x <= width; x += 3) {
-      q.cyl(0x9c5d42, x, 0.58, -edge, 0.128, 1.16)
-      q.ball(gold, x, 1.19, -edge, 0.173)
-      q.box(cream, x + 1.5, 0.74, -edge, 3, 0.145, 0.17)
-      tree(q, x, -edge - 7.8 - rnd(), 2 + rnd() * 3)
-    }
+    for (let x=-width;x<=width;x+=3)
+      tree(q,x,-edge-7.8-rnd(),2+rnd()*3)
     for (let i = -5; i <= 5; i++) {
       const x = i * 6.3,
         z = -edge - 11 - rnd() * 3,
@@ -2020,7 +2158,7 @@ export function createWorld(canvas, send, sensitivity) {
   let performingWith = null
   function startPerform(source) {
     const button = document.querySelector('#perform')
-    if (!button || button.disabled || performingWith !== null) return
+    if (data?.size || !button || button.disabled || performingWith !== null) return
     performingWith = source
     send('perform')
   }
@@ -2066,14 +2204,16 @@ export function createWorld(canvas, send, sensitivity) {
       document.querySelector('#ghostUp').onclick = () => spectate(null, 1.5)
       document.querySelector('#ghostDown').onclick = () => spectate(null, -1.5)
       const button = document.querySelector('#perform')
-      button.onpointerdown = (e) => {
-        if (e.button !== 0) return
-        button.setPointerCapture(e.pointerId)
-        startPerform(e.pointerId)
+      if (button) {
+        button.onpointerdown = (e) => {
+          if (e.button !== 0) return
+          button.setPointerCapture(e.pointerId)
+          startPerform(e.pointerId)
+        }
+        button.onpointerup = button.onpointercancel = button.onlostpointercapture =
+          (e) => releasePerform(e.pointerId)
+        button.oncontextmenu = (e) => e.preventDefault()
       }
-      button.onpointerup = button.onpointercancel = button.onlostpointercapture =
-        (e) => releasePerform(e.pointerId)
-      button.oncontextmenu = (e) => e.preventDefault()
       reels ??= createReels(bot)
       reels.attach(document.querySelector('#reels'))
     }
@@ -2245,7 +2385,7 @@ export function createWorld(canvas, send, sensitivity) {
       spectate(null)
     }
     const visible = new Set()
-    for (const [id, x, z, act, angle, elapsed = 0, big = false, form] of m.hunter
+    for (const [id, x, z, act, angle, elapsed = 0, big = false, form, size = 1] of m.hunter
       ? [...m.actors, m.hunter, ...m.otherHunters]
       : m.actors) {
       const o = model(id)
@@ -2253,6 +2393,7 @@ export function createWorld(canvas, send, sensitivity) {
         o.started = (performance.now() - elapsed) / 1000
       const ally =
         active.role === 'hide' && id !== active.me && m.allies?.includes(id)
+      o.scale.setScalar(size)
       o.userData = {
         x: X(x),
         z: Z(z),
@@ -2426,7 +2567,7 @@ export function createWorld(canvas, send, sensitivity) {
       if (!e.repeat && e.code === 'KeyR')
         document.querySelector('#bunnyJump:not([hidden])')?.click()
       if (active.choices && models.get(active.me)?.visible && !e.repeat) {
-        if (e.code === 'KeyQ') send('calm')
+        if (e.code === 'KeyQ' && active.mode !== 'props') send('calm')
         if (e.code === 'KeyE') startPerform('keyboard')
         if (e.key === '1' || e.key === '2')
           document.querySelectorAll('[data-move]')[Number(e.key) - 1]?.click()
@@ -2468,10 +2609,12 @@ export function createWorld(canvas, send, sensitivity) {
         )
     }
     if (!active.indoor) {
-      if (active.festival || active.mode === 'rescue') {
-        for (const b of active.festival ? [...gardenWalls, ...water] : candyWalls) {
+      {
+        const plan=active.festival ? gardenPlan : active.mode==='rescue' ? candyPlan : townPlan
+        const cover=active.festival ? [...gardenWalls,...water] : active.mode==='rescue' ? candyWalls : townWalls
+        for (const b of [...plan.edges,...cover]) {
           c.fillStyle = b.kind === 'water' ? '#2abadd' : '#ffcf96'
-          c.fillRect(100+X(b.x-b.w)*scale,58+Z(b.y-b.d)*scale,b.w*scale/10,b.d*scale/10)
+          c.fillRect(100+X(b.x-b.w)*scale,58+Z(b.y-b.d)*scale,Math.max(1,b.w*scale/10),Math.max(1,b.d*scale/10))
         }
       }
       // Faint outlines are fixed landmarks, never live targets.
@@ -2547,7 +2690,7 @@ export function createWorld(canvas, send, sensitivity) {
               { station: active.station, x: 400 + 20 * own.position.x, y: 274 + 20 * own.position.z },
               { x: 400 + 20 * x, y: 274 + 20 * z },
             )
-          o.badge.position.y = Math.max(3.54, 3.45 + o.children[1].position.y)
+          o.badge.position.y = o.userData.form ? formHeight[o.userData.form] + 0.35 : Math.max(3.54, 3.45 + o.children[1].position.y)
         }
       }
     // Keep zoomed keyboard aim precise even on devices without a mouse.
@@ -2618,16 +2761,18 @@ export function createWorld(canvas, send, sensitivity) {
         Z(cam.y) + cam.dy,
       )
       own.rotation.y = yaw + Math.PI
-      const targets = data.actors.map(([id]) => {
+      const targets = data.actors.map(([id,,,,,,,form,size]) => {
         const v = model(id).position
-        return { x: 400 + 20 * v.x, y: 274 + 20 * v.z }
+        return { form, size, x: 400 + 20 * v.x, y: 274 + 20 * v.z }
       })
       const hit = scan(h, targets, yaw, pitch)
       document
         .querySelector('#reticle')
         .classList.toggle('locked', !!hit.target && !data.cooldown)
     } else {
-      let distance = camera.aspect < 0.85 ? 6.5 : 5.35
+      const height = formHeight[own.userData.form] ?? 3.36 * own.scale.y
+      const center = Math.max(0.87, height / 2)
+      let distance = (camera.aspect < 0.85 ? 6.5 : 5.35) * Math.max(1, height / 3.65)
       if (active.indoor)
         distance =
           clearance(
@@ -2637,8 +2782,8 @@ export function createWorld(canvas, send, sensitivity) {
             distance * 20,
             6,
           ) / 20
-      if (active.mode === 'rescue' || active.festival)
-        distance *= islandCamera(400 + 20 * pos.x, 274 + 20 * pos.z, s * distance * 20, c * distance * 20, active.festival ? festival : island)
+      if (!active.indoor)
+        distance *= islandCamera(400 + 20 * pos.x, 274 + 20 * pos.z, s * distance * 20, c * distance * 20, active.festival ? festival : active.mode === 'rescue' ? island : zones)
       // Lift the camera smoothly when the fountain is between it and the player.
       const along = -(pos.x * s + pos.z * c),
         across = Math.abs(pos.x * c - pos.z * s)
@@ -2655,13 +2800,13 @@ export function createWorld(canvas, send, sensitivity) {
         pos.y +
           Math.min(
             7.6,
-            1.63 + distance * Math.tan(pitch) + lift * 3 + nearWall * 4,
+            center - 0.05 + distance * Math.tan(pitch) + lift * 3 + nearWall * 4,
           ),
         pos.z + c * distance,
       )
       camera.lookAt(
         pos.x - lookAhead * s,
-        pos.y + 1.68 - lookAhead * Math.tan(pitch),
+        pos.y + center - lookAhead * Math.tan(pitch),
         pos.z - lookAhead * c,
       )
     }
@@ -2819,6 +2964,7 @@ export function createWorld(canvas, send, sensitivity) {
     if (
       active?.role === 'hide' &&
       data?.choices &&
+      !((active.mode === 'props' || data.size) && data.locked && !active.solo) &&
       models.get(active.me)?.visible
     )
       reels.draw(ms / 1000)

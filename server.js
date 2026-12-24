@@ -5,7 +5,7 @@ import {
   scan,
   separate,
   regularMotions as motions,
-  propMotions, disguises,
+  propMotions, disguises, sizeMotions, sizeScales,
   motionDurationMs,
   bunnyJumpMs,
   bigMotionMs,
@@ -25,6 +25,7 @@ for (const name of [
   'audio.js',
   'world.js',
   'rules.js',
+  'layout.js',
   'museum.js',
   'station.js',
   'spaceport.js',
@@ -103,7 +104,7 @@ function sync(r) {
       hunterCount: r.hunterCount,
       mode: r.mode,
       difficulty: r.difficulty,
-      blind: p.hunter?.blindUntil > Date.now(),
+      blind: p.hunter ? Math.max(0, Math.ceil(((p.hunter.blindUntil ?? 0) - Date.now())/1000)) : 0,
       furniture: r.phase === 'play' ? r.furniture : undefined,
       role: p.hunter
         ? 'find'
@@ -192,15 +193,12 @@ const furnitureSites = [
 export function furnish(room, vacancies = []) {
   if (room.mode !== 'props') return []
   // Vary row lengths so adding a fourth item does not reveal a player.
-  const sets = [
-    ['bookshelf','armchair'], ['suitcase','dresser','radio','planter'],
-    ['armchair','planter','armchair'], ['bookshelf','dresser','bookshelf'],
-    ['suitcase','radio','suitcase','dresser'], ['radio','planter'],
-  ]
+  const stock = Array.from({length: furnitureSites.length * 3}, (_,i) => disguises[i % disguises.length])
   let deck = []
   return furnitureSites.flatMap(([x,z,turn]) => {
-    if (!deck.length) deck = [...sets]
-    const [items] = deck.splice(randomInt(deck.length),1)
+    if (!deck.length) deck = [2,3,4,2,3,4]
+    const [length] = deck.splice(randomInt(deck.length),1)
+    const items = Array.from({length}, () => stock.splice(randomInt(stock.length),1)[0])
     const slots = [0,1,2,3]
     while (slots.length > items.length) slots.splice(randomInt(slots.length),1)
     const angle = turn*Math.PI/2
@@ -287,10 +285,11 @@ function stopPerform(a, now) {
 }
 function lockChoice(a) {
   a.locked = true
+  a.size = sizeScales[a.chosen]
   a.form = disguises.includes(a.chosen) ? a.chosen : null
 }
 
-export function deal(a, midpoint = false, roll = randomInt) {
+export function deal(a, midpoint = false, roll = randomInt, sizeRoll = randomInt) {
   if (a.propMode) {
     const pool = disguises.filter(m => m !== a.form && !a.choices?.includes(m))
     const first = pick(pool)
@@ -301,10 +300,11 @@ export function deal(a, midpoint = false, roll = randomInt) {
     return
   }
   const bonus = a.hard ? roll(5) < 4 : midpoint && roll(5) === 0
+  const resize = sizeRoll(4) === 0
   // Draw without replacement so every gesture gets a turn.
   a.deck ??= []
   const next = []
-  while (next.length < (bonus ? 1 : 2)) {
+  while (next.length < 2 - Number(bonus) - Number(resize)) {
     if (!a.deck.length) a.deck = [...motions]
     let available = a.deck.filter(
       (m) => !a.choices?.includes(m) && !next.includes(m),
@@ -325,6 +325,7 @@ export function deal(a, midpoint = false, roll = randomInt) {
     if (a.hard && randomInt(2)) next.unshift(prop)
     else next.push(prop)
   }
+  if (resize) next.push(pick(sizeMotions.filter(m => !a.choices?.includes(m))))
   a.choices = next
   a.chosen = a.choices[0]
   a.locked = false
@@ -384,7 +385,8 @@ function start(r) {
       ? ['딸기', '포도', '망고'].map((name) => ({ name }))
       : playing.filter((p) => !p.hunter)
   const started = Date.now()
-  if (!r.solo) for (const p of r.detectives) p.hunter.blindUntil = started + 5000
+  r.hideUntil = started + (r.solo ? 0 : propMode ? 20000 : 5000)
+  for (const p of r.detectives) p.hunter.blindUntil = r.hideUntil
   Object.assign(r, {
     phase: 'play',
     beam: null,
@@ -438,10 +440,12 @@ function start(r) {
       special: true,
       name: p.name,
       auto: bots,
-      period: 15000,
-      clue: Date.now() + (bots ? randomInt(4500, 10500) : 15000),
-      calm: 1,
-      carrot: bots ? null : carrot(a),
+      ...(!propMode && {
+        period: 15000,
+        clue: Date.now() + (bots ? randomInt(4500, 10500) : 15000),
+        calm: 1,
+        carrot: bots ? null : carrot(a),
+      }),
       collected: 0,
     })
     if (!bots || propMode) {
@@ -480,6 +484,7 @@ function signal(r, alive, now) {
   r.signalEnd = now + 5000
   r.nextSignal = now + 42000
   for (const a of alive) {
+    if (a.size) continue
     stopPerform(a, now)
     a.jumped = false
     a.jumpAt = a.auto ? now + 800 : 0
@@ -617,7 +622,7 @@ export function tick(r, now) {
       a.chooseUntil = now + 5000
     }
   }
-  signal(r, alive, now)
+  if (r.mode !== 'props') signal(r, alive, now)
   const hunters = r.detectives.map((p) => p.hunter)
   const bodies = [...alive, ...hunters]
   for (const a of bodies) {
@@ -669,6 +674,7 @@ export function tick(r, now) {
       const row = a.furniture.find(b => Math.hypot(a.x-b.x, a.y-b.y) < 58)
       if (row) a.angle = row.angle
     }
+    if (a.propMode || a.size) continue
     if (a.carrot && Math.hypot(a.x - a.carrot[0], a.y - a.carrot[1]) < 33) {
       a.clue += 3000
       a.collected++
@@ -705,8 +711,8 @@ export function tick(r, now) {
       a.until > now ? a.action : a.gait,
       Number((a.angle || 0).toFixed(2)),
       // An observer can first see a gesture halfway through it.
-      ...(a.until > now || a.form ? [a.until > now ? now - a.actionStart : 0, a.until > now && a.big] : []),
-      ...(a.form ? [a.form] : []),
+      ...(a.until > now || a.form || a.size ? [a.until > now ? now - a.actionStart : 0, a.until > now && a.big] : []),
+      ...(a.size ? [null, a.size] : a.form ? [a.form] : []),
     ]
   })
   // Cull only behind solid walls. The camera handles partial cover.
@@ -759,7 +765,8 @@ export function tick(r, now) {
       locked: a?.locked,
       performing: a ? !!a.perform : undefined,
       secondHalf: a ? r.secondHalf : undefined,
-      charge: a ? gauge(a, Math.max(now, r.signalEnd)) : 0,
+      charge: a && !a.propMode && !a.size ? gauge(a, Math.max(now, r.signalEnd)) : undefined,
+      hiding: a?.propMode && now < r.hideUntil ? Math.ceil((r.hideUntil-now)/1000) : 0,
       points: Math.max(0, r.found * 100 - r.miss * 10),
       found: r.found,
       total: r.total,
@@ -771,7 +778,8 @@ export function tick(r, now) {
       running: self?.gait === 'run',
       stamina: self && Math.floor(self.stamina),
       exhausted: !!self?.exhausted,
-      signal: Math.max(0, Math.ceil((r.signalEnd - now) / 1000)),
+      size: a?.size,
+      signal: a?.size ? 0 : Math.max(0, Math.ceil((r.signalEnd - now) / 1000)),
       jumped: !!a?.jumped,
       joining: p.hunter?.readyAt > now ? Math.ceil((p.hunter.readyAt - now) / 1000) : 0,
       rapid: finale(r, now) && !(p.hunter?.readyAt > now),
@@ -779,9 +787,9 @@ export function tick(r, now) {
         !p.hunter || (finale(r, now) && !(p.hunter.readyAt > now))
           ? 0
           : Math.ceil(scanDelay(r, p.hunter, now) / 1000),
-      clue: a ? Math.ceil((a.clue - now) / 1000) : null,
+      clue: a && !a.propMode && !a.size ? Math.ceil((a.clue - now) / 1000) : null,
       calm: a?.calm,
-      carrot: a?.carrot,
+      carrot: a?.size ? null : a?.carrot,
       collected: a?.collected,
     })
   }
@@ -1015,6 +1023,7 @@ export function handle(ws, m, ip) {
   }
   const a = p.hunter ?? p.actor
   if (!a || a.caught) return
+  if ((a.propMode || a.size) && ['bunnyJump','perform','release','calm'].includes(m.cmd)) return
   if (m.cmd === 'run') a.sprint = true
   if (m.cmd === 'walk') a.sprint = false
   if (m.cmd === 'bunnyJump' && a.special && now < r.signalEnd && !a.jumped) {
@@ -1039,6 +1048,11 @@ export function handle(ws, m, ip) {
     deal(a)
   }
   if (m.cmd === 'choose' && !a.locked && a.choices?.includes(m.move)) {
+    if (a.size) a.clue = Math.max(now, r.signalEnd) + a.period
+    if (sizeMotions.includes(m.move)) {
+      a.until = 0
+      a.jumpAt = 0
+    }
     a.chosen = m.move
     lockChoice(a)
   }

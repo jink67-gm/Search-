@@ -1,3 +1,4 @@
+import { candy, moon, plaza } from './layout.js'
 import { fieldWidth, fieldDepth } from './station.js'
 import { pushOutside, elevation, inside, clearance, visible } from './museum.js'
 export const zones = [
@@ -21,7 +22,7 @@ export const padRadius = 65
 export const rescueHoldMs = 5000
 export const island = [
   [400, 274, 62, 103],
-  ...[-1, 1].flatMap(s => [[8,-30], [51,5]].map(([x,z]) =>
+  ...[-1, 1].flatMap(s => [[8,-30], [48,5]].map(([x,z]) =>
     [400+s*x*20, 274+s*z*20, 48, 64, 'cake'])),
 ]
 
@@ -32,7 +33,13 @@ const rect = ([x, z, w, d, kind]) => ({
   x: 400 + x*20, y: 274 + z*20, w: w*10, d: d*10, kind,
 })
 // The same footprints drive rendering, walking, camera collision and scans.
+export const townWalls = [[-17,-3,5,4,'post'], [17,3,5,4,'post']].map(rect)
 export const candyWalls = [
+  ...[-1,1].flatMap(s => [
+    [s*8,-8,4,4,'turret'],[s*8,8,4,4,'turret'],
+    [s*36,s*6,3,10,'biscuit'],
+    [s*20,-s*25,3,6,'biscuit'],
+  ]),
   [-51,-29,11,8,'house'], [-28,-29,12,4,'chocolate'],
   [26,-29,10,8,'house'], [51,-30,6,6,'gift'],
   [-30,-5,5,11,'wafer'], [-16,3,6,6,'gift'],
@@ -42,6 +49,9 @@ export const candyWalls = [
   [28,29,11,4,'wafer'], [52,29,11,8,'house'],
 ].map(rect)
 export const gardenWalls = [
+  [-8,30,9,5,'inn'], [15,32,10,6,'inn'], [49,10,7,5,'inn'],
+  [-47,20,7,5,'inn'], [-14,12,2,9,'screen'], [-10,16,6,1,'screen'],
+  [14,6,9,2,'screen'], [18,10,1,6,'screen'],
   [-54,-17,2,20], [-34,-10,2,10],
   [-45,-2,14,2], [-55,13,2,16],
   [-29,15,11,2], [-40,28,16,2],
@@ -107,9 +117,23 @@ const forms = {
   planter: '화분 변신',
   suitcase: '여행 가방 변신',
   radio: '라디오 변신',
+  mug: '미니 머그컵 변신',
+  toycar: '장난감 자동차 변신',
+  giftbox: '꼬마 선물 변신',
+  pencil: '왕연필 변신',
+  sundae: '삼단 아이스크림 변신',
+  brush: '대왕 칫솔 변신',
 }
 export const disguises = Object.keys(forms)
+export const sizeScales = { grow: 1.5, shrink: 0.6 }
+export const sizeMotions = Object.keys(sizeScales)
+export const formHeight = {
+  armchair: 2.1, dresser: 2.22, bookshelf: 2.5, planter: 2.7, suitcase: 2.45, radio: 2.08,
+  mug: 0.75, toycar: 0.7, giftbox: 1.12, pencil: 5, sundae: 4.6, brush: 4.9,
+}
 export const moves = {
+  grow: '쑥쑥 커지기',
+  shrink: '쏙 작아지기',
   ...forms,
   ...props,
   sneeze: '에취!',
@@ -138,16 +162,21 @@ export const moves = {
   ski: '쌩쌩 스키',
   sleep: '꾸벅꾸벅 졸기',
 }
-export const regularMotions = Object.keys(moves).filter((m) => !propMotions.includes(m) && !disguises.includes(m))
+export const regularMotions = Object.keys(moves).filter((m) => !sizeMotions.includes(m) && !propMotions.includes(m) && !disguises.includes(m))
 
+function terrain(plan, walls) {
+  return {plan, walls:[...walls,...plan.edges]}
+}
+const coast = terrain(candy,candyWalls), park = terrain(moon,gardenWalls), town = terrain(plaza,townWalls)
+function terrainFor(cover) {
+  return cover === festival ? park : cover === island ? coast : town
+}
 export function constrain(a, pad = 18) {
   if (a.furniture) pushOutside(a, pad, a.furniture)
   if (a.indoor) return inside(a, pad)
-  const w = a.festival || a.rescue ? fieldWidth * 10 - pad - 4 : 658
-  const d = a.festival || a.rescue ? fieldDepth * 10 - pad - 4 : 378
-  a.x = Math.min(400+w, Math.max(400-w, a.x))
-  a.y = Math.min(274+d, Math.max(274-d, a.y))
-  if (a.festival || a.rescue) pushOutside(a, pad, a.festival ? gardenBarriers : candyWalls)
+  const {plan} = terrainFor(outdoorZones(a))
+  plan.keep(a,pad)
+  pushOutside(a,pad,a.festival ? gardenBarriers : a.rescue ? candyWalls : townWalls)
   for (const [x, y, r] of outdoorZones(a)) {
     const dx = a.x - x || 0.01,
       dy = a.y - y,
@@ -160,21 +189,11 @@ export function constrain(a, pad = 18) {
   return a
 }
 
-// Stop the boom at the fence even if the shoulder offset points out of bounds.
-function edgeLimit(x, y, dx, dy, margin) {
-  const w = fieldWidth*10 - margin - 4, d = fieldDepth*10 - margin - 4
-  return Math.max(0, Math.min(1,
-    dx ? (400 + Math.sign(dx)*w - x)/dx : 1,
-    dy ? (274 + Math.sign(dy)*d - y)/dy : 1))
-}
-
-
 export function islandCamera(x, y, dx, dy, cover = island, margin = 7) {
   const length = Math.hypot(dx, dy)
   if (!length) return 1
-  const walls = cover === festival ? gardenWalls : candyWalls
-  const edge = edgeLimit(x, y, dx, dy, margin)
-  let limit = clearance({x,y}, dx, dy, edge, margin, walls)*length
+  const {walls} = terrainFor(cover)
+  let limit = clearance({x,y}, dx, dy, 1, margin, walls)*length
   for (const [cx, cy, r] of cover) {
     const along = ((cx - x) * dx + (cy - y) * dy) / length
     const side = ((cx - x) * dy - (cy - y) * dx) / length
@@ -191,7 +210,7 @@ export function aimCamera(h, yaw) {
     c = Math.cos(yaw)
   const x = 90 * s + 24 * c,
     y = 90 * c - 24 * s
-  const f = h.rescue || h.festival ? islandCamera(h.x, h.y, x, y, outdoorZones(h)) : h.indoor ? clearance(h, x, y, 1, 6) : 1
+  const f = h.indoor ? clearance(h, x, y, 1, 6) : islandCamera(h.x,h.y,x,y,outdoorZones(h))
   return { station: h.station, x: h.x + x * f, y: h.y + y * f, dx: -s, dy: -c, f }
 }
 export function scan(h, actors, yaw, pitch) {
@@ -244,8 +263,8 @@ export function scan(h, actors, yaw, pitch) {
   } else
     for (const [x, y, r, height] of outdoorZones(h))
       intersect(x, y, r, height ?? 30, null)
-  if (h.festival || h.rescue) {
-    const end = clearance(cam, cam.dx, cam.dy, distance, 0, h.festival ? gardenWalls : candyWalls)
+  if (!h.indoor) {
+    const end = clearance(cam, cam.dx, cam.dy, distance, 0, terrainFor(outdoorZones(h)).walls)
     if (end < distance) {
       blocked = true
       distance = end
@@ -256,8 +275,11 @@ export function scan(h, actors, yaw, pitch) {
       (!h.indoor || visible(h, a)) &&
       !a.caught &&
       (a.x - h.x) * cam.dx + (a.y - h.y) * cam.dy > 0
-    )
-      intersect(a.x, a.y, 17, 54, a)
+    ) {
+      const height = a.form ? formHeight[a.form] * 20 : a.size ? 65 * a.size : 54
+      const radius = a.form && (height < 24 || height > 96) ? 14 : 17 * (a.size ?? 1)
+      intersect(a.x, a.y, Math.max(14, radius), Math.max(19, height), a)
+    }
   return {
     target,
     blocked,
@@ -270,7 +292,7 @@ export function scan(h, actors, yaw, pitch) {
 // Sweep each axis independently so glancing blows slide along solid surfaces.
 // A tiny tolerance keeps parallel motion possible when already touching a wall.
 export function moveBody(a, dx, dy) {
-  if (!a.festival && !a.rescue) {
+  if (a.indoor) {
     a.x += dx
     a.y += dy
     return
