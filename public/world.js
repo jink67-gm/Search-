@@ -520,6 +520,37 @@ function makeDisguise(kind) {
   return bake()
 }
 
+// Render the same geometry and contact shadow for scenery and transformed robots.
+// Batch the scenery so all 36 objects need only seven draw calls.
+function furnishedRoom(state) {
+  const group = new T.Group()
+  function batch(source, items) {
+    const mesh = new T.InstancedMesh(source.geometry, source.material, items.length)
+    mesh.receiveShadow = source.receiveShadow
+    const transform = new T.Object3D()
+    source.updateMatrix()
+    items.forEach(({x,y,angle},i) => {
+      const floor = state.indoor && !state.station ? elevation(X(x)) : 0
+      transform.position.set(X(x),floor,Z(y))
+      transform.rotation.y = angle
+      transform.updateMatrix()
+      mesh.setMatrixAt(i, transform.matrix.multiply(source.matrix))
+    })
+    group.add(mesh)
+  }
+  for (const form of disguises) {
+    const items = state.furniture.filter(b => b.form === form)
+    if (items.length) batch(disguiseTemplate(form).children[0], items)
+  }
+  batch(blob, state.furniture)
+  return group
+}
+
+function disguiseTemplate(form) {
+  if (!propTemplates.has(form)) propTemplates.set(form, makeDisguise(form))
+  return propTemplates.get(form)
+}
+
 function showDisguise(model, form, move, t, elapsed, big) {
   if (model.disguise && model.disguise.name !== form) {
     model.remove(model.disguise)
@@ -529,8 +560,7 @@ function showDisguise(model, form, move, t, elapsed, big) {
   if (!form) return
   propFor(model, null, 0)
   if (!model.disguise) {
-    if (!propTemplates.has(form)) propTemplates.set(form, makeDisguise(form))
-    model.disguise = propTemplates.get(form).clone()
+    model.disguise = disguiseTemplate(form).clone()
     model.disguise.name = form
     model.add(model.disguise)
   }
@@ -1873,7 +1903,7 @@ export function createWorld(canvas, send, sensitivity) {
   const plaza = new T.Group()
   scene.add(plaza)
   town(plaza)
-  let building, station, candy, garden
+  let building, station, candy, garden, furnishings
   // The town and plaza cast static shadows. Characters use contact shadows.
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
@@ -2080,6 +2110,15 @@ export function createWorld(canvas, send, sensitivity) {
     }
     data = null
     active = state
+    if (furnishings) {
+      scene.remove(furnishings)
+      for (const mesh of furnishings.children) mesh.dispose()
+      furnishings = null
+    }
+    if (state?.furniture?.length) {
+      furnishings = furnishedRoom(state)
+      scene.add(furnishings)
+    }
     lastWidth = undefined
     const indoor = !!state?.indoor
     const orbital = !!state?.station
@@ -2550,6 +2589,7 @@ export function createWorld(canvas, send, sensitivity) {
       const h = {
         indoor: active.indoor,
         rescue: active.mode === 'rescue',
+        furniture: active.furniture,
         festival: active.festival,
         station: active.station,
         x: 400 + pos.x * 20,

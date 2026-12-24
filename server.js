@@ -103,6 +103,7 @@ function sync(r) {
       hunterCount: r.hunterCount,
       mode: r.mode,
       difficulty: r.difficulty,
+      furniture: r.phase === 'play' ? r.furniture : undefined,
       role: p.hunter
         ? 'find'
         : p === r.host && !r.solo && !r.teacherPlays
@@ -177,6 +178,51 @@ function leave(p, kicked = false) {
   }
   sync(r)
 }
+// Anchors in metres, facing in quarter turns. Keep crossings and spawn lanes clear.
+const furnitureSites = {
+  tutorial: [
+    [-16,-16,0],[16,-16,0],[-30,0,1],[30,0,-1],[-16,16,2],[16,16,2],
+  ],
+  museum: [
+    [-48,-34,0],[-54,-6,1],[-51,31,2],[-10,-34,0],[19,-33,0],[51,-32,0],
+    [-9,34,2],[24,33,2],[50,33,2],[55,1,-1],[11,7,2],[24,-9,0],
+  ],
+  station: [
+    [-53,-28,1],[-34,-35,0],[-19,-20,0],[19,-20,0],[34,-35,0],[53,-28,-1],
+    [-53,28,1],[-34,35,2],[34,35,2],[53,28,-1],[-24.5,5,2],[24.5,-5,0],
+  ],
+  festival: [
+    [-44,-19,0],[-16,-31,0],[11,-31,0],[50,-12,2],[-45,3,0],[-10,6,2],
+    [12,7,0],[52,4,-1],[-42,22,2],[-14,30,2],[17,30,2],[47,24,0],
+  ],
+  island: [
+    [-51,-22,0],[-28,-24,0],[26,-22,0],[51,-24,0],[-37,3,1],[-17,10,2],
+    [16,-11,0],[37,-2,-1],[-51,23,2],[-28,23,2],[28,24,2],[52,22,2],
+  ],
+}
+export function furnish(room) {
+  const map = room.mode === 'rescue' ? 'island' : room.festival ? 'festival'
+    : room.station ? 'station' : room.indoor ? 'museum' : 'tutorial'
+  // Vary row lengths so adding a fourth item does not reveal a player.
+  const sets = [
+    ['bookshelf','armchair'], ['suitcase','dresser','radio','planter'],
+    ['armchair','planter','armchair'], ['bookshelf','dresser','bookshelf'],
+    ['suitcase','radio','suitcase','dresser'], ['radio','planter'],
+  ]
+  let deck = []
+  return furnitureSites[map].flatMap(([x,z,turn]) => {
+    if (!deck.length) deck = [...sets]
+    const [items] = deck.splice(randomInt(deck.length),1)
+    const slots = [0,1,2,3]
+    while (slots.length > items.length) slots.splice(randomInt(slots.length),1)
+    const angle = turn*Math.PI/2
+    return items.map((form,i) => {
+      const offset = (slots[i] - 1.5)*44
+      return { form, angle, w:18, d:18, x:400+x*20+Math.round(offset*Math.cos(angle)),
+        y:274+z*20-Math.round(offset*Math.sin(angle)) }
+    })
+  })
+}
 function freeSpot(station, occupied = []) {
   for (;;) {
     const x = 400 + randomInt(-halfWidth * 20 + 60, halfWidth * 20 - 59),
@@ -200,6 +246,7 @@ function target(a) {
         len = randomInt(120, 430)
       const dx = Math.cos(angle) * len,
         dy = Math.sin(angle) * len
+      if (a.furniture && clearance(a, dx, dy, 1, 17, a.furniture) < 1) continue
       if (a.festival || a.rescue) {
         if (Math.abs(a.x+dx-400) > fieldWidth*10-25 ||
             Math.abs(a.y+dy-274) > fieldDepth*10-25 ||
@@ -222,14 +269,15 @@ function target(a) {
 }
 function carrot(a) {
   if (a.indoor || a.festival || a.rescue) {
-    const { x, y } = a.indoor ? freeSpot(a.station) : outdoorSpot(a, [a])
+    const occupied = [a, ...(a.furniture ?? [])]
+    const { x, y } = a.indoor ? freeSpot(a.station, occupied) : outdoorSpot(a, occupied)
     return [x, y]
   }
   const [x, y] = [
     a.x < 400 ? randomInt(650, 1030) : randomInt(-230, 150),
     randomInt(-80, 630),
   ]
-  const goal = constrain({ x, y, rescue: a.rescue, festival: a.festival }, 25)
+  const goal = constrain({ x, y, furniture: a.furniture, rescue: a.rescue, festival: a.festival }, 25)
   return [goal.x, goal.y]
 }
 // Keep the deadline clock for carrots and calm. While held, pause filling
@@ -306,7 +354,8 @@ function start(r) {
     r.detectives.push(pick(fresh.length ? fresh : pool))
   }
   r.last = r.detectives.map((q) => q.id)
-  const occupied = []
+  r.furniture = furnish(r)
+  const occupied = [...r.furniture]
   for (const [i, p] of r.detectives.entries()) {
     const { x, y } = rescue
       ? { x: [400, -440, 1240, -220, 1020][i], y: [490, 514, 34, -206, 754][i] }
@@ -318,7 +367,7 @@ function start(r) {
         ? freeSpot(r.station, occupied)
         : { x: 455, y: r.station ? 554 : 479 }
     p.hunter = {
-      id: -1 - i, rescue,
+      id: -1 - i, rescue, furniture: r.furniture,
       indoor: r.indoor,
       station: r.station, festival: r.festival,
       x,
@@ -356,7 +405,7 @@ function start(r) {
   const cols = Math.ceil(Math.sqrt(count * 1.6))
   r.actors = spots.map((id) => {
     const a = {
-      id, rescue, festival: r.festival,
+      id, rescue, festival: r.festival, furniture: r.furniture,
       x: Math.round(-270 + (((id % cols) + 0.5) * 1340) / cols),
       y: Math.round(
         -115 + ((Math.floor(id / cols) + 0.5) * 778) / Math.ceil(count / cols),
@@ -551,6 +600,10 @@ export function tick(r, now) {
       moveBody(a, (dx / dist) * step, (dy / dist) * step)
       a.angle = Math.atan2(dx, dy)
       constrain(a)
+    }
+    if (a.form && !a.walk && a.furniture) {
+      const row = a.furniture.find(b => Math.hypot(a.x-b.x, a.y-b.y) < 58)
+      if (row) a.angle = row.angle
     }
     if (a.carrot && Math.hypot(a.x - a.carrot[0], a.y - a.carrot[1]) < 33) {
       a.clue += 3000
@@ -876,7 +929,7 @@ export function handle(ws, m, ip) {
         // Keep the caught actor for scoring, but never reuse its team or inputs.
         const { x, y, angle = 0 } = a
         player.hunter = {
-          id: -6 - a.id, x, y, tx: x, ty: y, angle,
+          id: -6 - a.id, x, y, tx: x, ty: y, angle, furniture: r.furniture,
           indoor: r.indoor, station: r.station, festival: r.festival,
           readyAt: now + 5000, next: now + 5000, lastScan: 0,
         }
@@ -887,7 +940,7 @@ export function handle(ws, m, ip) {
     } else {
       r.miss++
       p.hunter.next = now + 5000
-      if (!finale(r, now)) notice(p, '평범한 주민이에요. 5초 쉬어요!')
+      if (!finale(r, now)) notice(p, a.form ? '진짜 물건이에요. 5초 쉬어요!' : '평범한 주민이에요. 5초 쉬어요!')
     }
   }
   const a = p.hunter ?? p.actor

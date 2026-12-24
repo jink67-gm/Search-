@@ -141,6 +141,7 @@ export const moves = {
 export const regularMotions = Object.keys(moves).filter((m) => !propMotions.includes(m) && !disguises.includes(m))
 
 export function constrain(a, pad = 18) {
+  if (a.furniture) pushOutside(a, pad, a.furniture)
   if (a.indoor) return inside(a, pad)
   const w = a.festival || a.rescue ? fieldWidth * 10 - pad - 4 : 658
   const d = a.festival || a.rescue ? fieldDepth * 10 - pad - 4 : 378
@@ -250,7 +251,7 @@ export function scan(h, actors, yaw, pitch) {
       distance = end
     }
   }
-  for (const a of actors)
+  for (const a of h.furniture ? actors.concat(h.furniture) : actors)
     if (
       (!h.indoor || visible(h, a)) &&
       !a.caught &&

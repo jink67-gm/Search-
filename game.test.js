@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { WebSocket } from 'ws'
-import { serve, deal, handle, rescueTick, tick } from './server.js'
+import { serve, furnish, deal, handle, rescueTick, tick } from './server.js'
 process.env.TEACHER_PIN = String(randomInt(1000, 10000))
 
 async function setup(t) {
@@ -115,6 +115,8 @@ test('two students play, reconnect, calm, scan and restart', async (t) => {
   const playing = players.map((s) => s.next('room', (m) => m.phase === 'play'))
   host.send('start')
   const roles = await Promise.all(playing)
+  assert.equal(roles[0].furniture.length, 36)
+  assert.deepEqual(roles[0].furniture, roles[1].furniture)
   const i = roles.findIndex((p) => p.role === 'hide')
   const find = players[1 - i],
     hide = players[i]
@@ -137,7 +139,8 @@ test('two students play, reconnect, calm, scan and restart', async (t) => {
   hide.close()
   const rejoin = await open()
   rejoin.send('resume', { code, token: roles[i].token })
-  const { me } = await rejoin.next('room')
+  const { me, furniture } = await rejoin.next('room')
+  assert.deepEqual(furniture, roles[i].furniture)
   assert.equal(me, roles[i].me)
   rejoin.send('move', { x: 400, y: 439 })
   rejoin.send('stop')
@@ -1197,4 +1200,53 @@ test('a disguise survives release, walking, jumping and midpoint until the next 
   tick(room,now+1600)
   assert.equal(host.frame.actors[0][7],undefined)
   assert.equal(a.form,null)
+})
+
+test('every map has balanced disguise matches and room to hide in partial furniture rows', () => {
+  for (const map of [{},{indoor:true},{indoor:true,station:true},{festival:true},{mode:'rescue',rescue:true}]) {
+    const furniture = furnish(map)
+    const count = map.indoor || map.festival || map.rescue ? 36 : 18
+    assert.equal(furniture.length,count)
+    for (const form of disguises)
+      assert.equal(furniture.filter(b => b.form === form).length,count/6)
+    const rows = []
+    for (const b of furniture) {
+      const first = rows.at(-1)?.[0]
+      if (!first || Math.hypot(first.x-b.x,first.y-b.y)>132) rows.push([])
+      rows.at(-1).push(b)
+    }
+    assert.deepEqual([...new Set(rows.map(items=>items.length))].sort(),[2,3,4])
+    for (const items of rows) {
+      const {angle,x,y} = items[0]
+      const dx = Math.round(Math.cos(angle)), dy = -Math.round(Math.sin(angle))
+      if (items.length < 4) {
+        const spaces = [-1,1,2,3].map(j => ({x:x+44*j*dx, y:y+44*j*dy}))
+        assert.ok(spaces.some(p => {
+          const q = constrain({...map,...p,furniture})
+          return p.x===q.x && p.y===q.y
+        }))
+      }
+      for (const b of items) {
+        const p = constrain({...map,x:b.x,y:b.y}, 55)
+        assert.deepEqual([p.x,p.y],[b.x,b.y])
+        const u = Math.round(Math.sin(angle)), v = Math.round(Math.cos(angle))
+        const approach = {...map, furniture, x:b.x+u*48, y:b.y+v*48}
+        moveBody(approach,-u*15,-v*15)
+        constrain(approach)
+        assert.equal(Math.hypot(approach.x-b.x,approach.y-b.y),36)
+        if (map.rescue) for (const [,py] of pads) assert.ok(Math.abs(b.y-py)>=80)
+      }
+    }
+  }
+})
+
+test('ordinary furniture attracts the same scan as a disguised player and shields targets behind it', () => {
+  const chair = {x:400,y:510,form:'armchair'}
+  const player = {...chair,special:true}
+  const h = {x:376,y:610}
+  const real = scan({...h,furniture:[chair]},[{...player,y:420}],0,0.2)
+  const disguised = scan(h,[player],0,0.2)
+  assert.equal(real.target,chair)
+  assert.equal(disguised.target,player)
+  assert.equal(real.y,disguised.y)
 })
