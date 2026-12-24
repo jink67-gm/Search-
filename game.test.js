@@ -1103,3 +1103,46 @@ test('held sprint keeps a steady stride between input packets and stops on relea
     assert.equal(body.x, x)
   }
 })
+
+test('hard offers a prop on four of five rolls at both selections without repeating cards', () => {
+  assert.equal(propMotions.length, 6)
+  for (let n = 0; n < 5; n++) {
+    const actor = { hard: true }
+    for (const midpoint of [false, true]) {
+      const previous = actor.choices ?? []
+      let rolls = 0
+      deal(actor, midpoint, limit => {
+        assert.equal(limit, 5)
+        rolls++
+        return n
+      })
+      assert.equal(rolls, 1)
+      assert.equal(actor.choices.filter(m => propMotions.includes(m)).length, n < 4 ? 1 : 0)
+      assert.ok(actor.choices.some(m => regularMotions.includes(m)))
+      assert.equal(new Set([...previous, ...actor.choices]).size, previous.length + 2)
+      assert.equal(actor.chosen, actor.choices[0])
+    }
+  }
+})
+
+test('difficulty is set by the teacher in the lobby and available in practice', async t => {
+  const { open } = await setup(t)
+  const teacher = await open(), student = await open(), solo = await open()
+  teacher.send('create', {pin:process.env.TEACHER_PIN})
+  const lobby = await teacher.next('room')
+  assert.equal(lobby.difficulty, 'normal')
+  student.send('join', {code:lobby.code, name:'하늘'})
+  await student.next('room')
+  student.send('settings', {key:'difficulty', value:'hard'})
+  teacher.send('settings', {key:'teacherPlays', value:true})
+  assert.equal((await teacher.next('room', r => r.teacherPlays)).difficulty, 'normal')
+  teacher.send('settings', {key:'difficulty', value:'hard'})
+  await student.next('room', r => r.difficulty === 'hard')
+  teacher.send('start')
+  assert.equal((await student.next('room', r => r.phase === 'play')).difficulty, 'hard')
+  teacher.send('settings', {key:'difficulty', value:'normal'})
+  teacher.send('stop')
+  assert.equal((await teacher.next('room', r => r.phase === 'end')).difficulty, 'hard')
+  solo.send('solo', {role:'hide', difficulty:'hard'})
+  assert.equal((await solo.next('room')).difficulty, 'hard')
+})

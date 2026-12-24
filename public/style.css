@@ -734,6 +734,7 @@ dialog {
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
+.practiceRoles + .practiceRoles { margin-top: 12px; }
 .practiceRoles button {
   padding-inline: 6px;
 }
@@ -1119,3 +1120,10 @@ dialog {
 #ghostName { flex: 1; text-align: center; color: #85ffeb }
 #ghost button { color: var(--line); min-width: 44px; min-height: 44px; padding: 6px 10px; font-size: inherit }
 #arena:has(#ghost:not([hidden])) #keys { left: 2vw; transform: none; max-width: 47vw }
+
+@media (min-width: 761px) and (max-height: 850px) {
+  #dashboard { gap: 12px; padding: 16px 20px; }
+  #dashboard .invite { padding: 8px; }
+  #dashboard label { margin: 6px 0; }
+  #teacherMode { margin-bottom: 10px; }
+}

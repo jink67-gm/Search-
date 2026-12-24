@@ -102,6 +102,7 @@ function sync(r) {
       names: r.players.map((q) => q.name),
       hunterCount: r.hunterCount,
       mode: r.mode,
+      difficulty: r.difficulty,
       role: p.hunter
         ? 'find'
         : p === r.host && !r.solo && !r.teacherPlays
@@ -247,7 +248,7 @@ function stopPerform(a, now) {
   a.until = now
 }
 export function deal(a, midpoint = false, roll = randomInt) {
-  const bonus = midpoint && roll(5) === 0
+  const bonus = a.hard ? roll(5) < 4 : midpoint && roll(5) === 0
   // Draw without replacement so every gesture gets a turn.
   a.deck ??= []
   const next = []
@@ -267,8 +268,12 @@ export function deal(a, midpoint = false, roll = randomInt) {
     if (a.deck.includes(move)) a.deck.splice(a.deck.indexOf(move), 1)
     next.push(move)
   }
-  // Leave the default card ordinary, even when the player times out.
-  if (bonus) next.push(pick(propMotions))
+  if (bonus) {
+    // Keep one ordinary option and avoid repeating the previous prop.
+    const prop = pick(propMotions.filter(m => !a.choices?.includes(m)))
+    if (a.hard && randomInt(2)) next.unshift(prop)
+    else next.push(prop)
+  }
   a.choices = next
   a.chosen = a.choices[0]
   a.locked = false
@@ -364,6 +369,7 @@ function start(r) {
   })
   for (const p of hidden) {
     const a = r.actors[spots.splice(randomInt(spots.length), 1)[0]]
+    a.hard = r.difficulty === 'hard'
     deal(a)
     Object.assign(a, {
       special: true,
@@ -557,7 +563,8 @@ export function tick(r, now) {
       (a.locked || !(a.chooseUntil > now))
     ) {
       if (r.freePractice) a.calm = 1
-      gesture(a, a.auto ? pick(motions) : a.chosen, now, true)
+      const pool = a.hard && a.auto && randomInt(5) < 4 ? propMotions : motions
+      gesture(a, a.auto ? pick(pool) : a.chosen, now, true)
       a.locked = true
       a.period = randomInt(11500, 16500)
       a.clue = now + a.period
@@ -684,6 +691,7 @@ export function handle(ws, m, ip) {
         selectedIds: [null],
         hunterCount: 1,
         mode: 'classic',
+        difficulty: solo && m.difficulty === 'hard' ? 'hard' : 'normal',
         solo,
         freePractice: solo && m.role === 'hide',
         indoor: !solo || m.map === 'museum' || m.map === 'station',
@@ -758,6 +766,7 @@ export function handle(ws, m, ip) {
           Number.isInteger(value) &&
           value >= Math.max(2, r.players.length) &&
           value <= 30) ||
+        (key === 'difficulty' && ['normal', 'hard'].includes(value)) ||
         (key === 'mode' && ['classic', 'infection', 'rescue'].includes(value)) ||
         (key === 'hunterCount' &&
           Number.isInteger(value) &&

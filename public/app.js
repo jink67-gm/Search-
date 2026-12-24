@@ -111,6 +111,7 @@ $('#help').onclick = () => {
  <p>② 게임 화면을 한 번 클릭한 뒤 마우스로 둘러봐요. Esc를 누르면 커서가 돌아와요. WASD나 방향키로 움직여요. 태블릿에서는 드래그로 둘러보고 왼쪽 스틱으로 움직여요. 달리기 버튼이나 Shift를 꾹 누르고 움직여요. 우주 정거장의 민트색 통로에서는 모두 1.5배 빨라져요. 걸을 때나 쉴 때 스태미나가 다시 차요.</p>
  <p>③ <b>빨간 탐정</b>은 제한 시간 안에 특별한 동작을 하는 노란 로봇을 찾아요. 중앙 조준선을 맞추고 클릭이나 스페이스바로 스캔해요. 키보드로는 J·L로 좌우, I·K로 위아래를 조준하고 F로 확대해요. 터치 화면에서는 스캔 버튼을 누른 채 조준하고 손을 떼면 스캔해요. 틀리면 5초 쉬어요. 마지막 15초에는 스캔 버튼이나 스페이스바를 길게 눌러 쉬지 않고 쏠 수 있어요.</p>
  <p>④ <b>숨는 친구</b>는 벽과 진열대를 이용해 숨을 수 있어요. 룰렛이 멈추면 로봇 두 대를 보고 하나를 골라요. 고른 동작은 계속 유지돼요. 경기 절반이 지나면 딱 한 번 다시 골라요. 고르지 않으면 첫 동작 때 1번으로 정해져요. E키나 동작 버튼을 누르는 동안 동작을 하며 게이지가 줄어요. 떼면 멈추고 게이지가 다시 차요. 꽉 차면 선택한 동작이 더 크고 길게 나와요. 친구 머리 위 민트색 ◆ 표시는 숨는 친구끼리만 보여요. 진정하기는 한 번만 10초, 당근은 3초씩 늦춰요.</p>
+ <p><b>하드 모드</b>에서는 시작과 중간에 각각 80% 확률로 웃긴 소품 동작이 하나 나와요. 두 카드를 보고 골라요!</p>
  <p>⑤ <b>토끼 점프 미션</b> 신호음이 울리면 주민들이 귀를 쫑긋 세우고 한 번 뛰어요. 숨는 친구는 5초 안에 점프 버튼이나 R을 한 번 눌러요. 혼자 뛰지 않으면 탐정의 눈에 띌 수 있어요!</p>
  <p>구출 작전에서는 캔디섬 중앙 감옥 양쪽의 민트색 탈출 버튼 A·B 중 하나를 5초 동안 밟아요. 먼저 잡힌 친구 한 명이 풀려나고 4초간 보호받아요.</p>
  <p>감염 술래잡기에서는 잡히면 빨간 탐정으로 변해요. 5초 뒤부터 친구를 찾아요!</p>
@@ -146,16 +147,23 @@ $('#solo').onclick = () => {
       <button data-role="find">탐정</button>
       <button data-role="hide">숨는 친구</button>
     </div>
+    <div class="practiceRoles" role="group" aria-label="난이도">
+      <button data-level="normal" aria-pressed="true">일반</button>
+      <button data-level="hard" aria-pressed="false">하드 모드</button>
+    </div>
     <p id="practiceTip" aria-live="polite"></p>
     <div class="stack"><button class="gold" id="museum">별빛 쇼핑몰 · 실내 탐험</button><button id="station">우주 정거장 · 가속 통로</button><button id="festival">달빛 등불축제 · 연꽃다리</button><button id="tutorial">구름마을 광장 · 튜토리얼</button></div>`)
-  let role
+  let role, difficulty = 'normal'
+  const levels = content.querySelectorAll('[data-level]')
   const choices = content.querySelectorAll('[data-role]')
   function select(value) {
     role = value
     for (const button of choices)
       button.setAttribute('aria-pressed', String(button.dataset.role === role))
     $('#practiceTip').textContent =
-      role === 'find'
+      difficulty === 'hard'
+        ? role === 'find' ? '웃긴 소품 동작을 자주 하는 로봇 세 명을 찾아봐!' : '룰렛에 80% 확률로 웃긴 소품 동작이 나와요!'
+        : role === 'find'
         ? '특별한 동작을 하는 로봇 세 명을 찾아봐!'
         : '술래와 시간 제한 없이 동작을 연습하고 당근을 모아 봐!'
   }
@@ -165,10 +173,15 @@ $('#solo').onclick = () => {
       select(button.dataset.role)
       cue('tap')
     }
-  $('#tutorial').onclick = () => connect({ cmd: 'solo', role })
-  $('#festival').onclick = () => connect({ cmd: 'solo', role, map: 'festival' })
-  $('#station').onclick = () => connect({ cmd: 'solo', role, map: 'station' })
-  $('#museum').onclick = () => connect({ cmd: 'solo', role, map: 'museum' })
+  for (const level of levels)
+    level.onclick = () => {
+      difficulty = level.dataset.level
+      for (const button of levels) button.setAttribute('aria-pressed', String(button === level))
+      select(role)
+      cue('tap')
+    }
+  for (const map of ['tutorial', 'festival', 'station', 'museum'])
+    $('#' + map).onclick = () => connect({ cmd: 'solo', role, map, difficulty })
 }
 function send(cmd, extra = {}) {
   if (socket?.readyState !== 1) return
@@ -413,7 +426,7 @@ function teacherLobby() {
       .join('')
     if (sel.innerHTML !== html) sel.innerHTML = html
     sel.value = String(value)
-    sel.onchange = () => change(id, ['map', 'mode'].includes(id) ? sel.value : Number(sel.value))
+    sel.onchange = () => change(id, ['map', 'mode', 'difficulty'].includes(id) ? sel.value : Number(sel.value))
   }
   options(
     'map',
@@ -439,6 +452,7 @@ function teacherLobby() {
     [60, 120, 150, 180, 240, 300, 420, 600].map((n) => [n, durationLabel(n)]),
     duration,
   )
+  options('difficulty', [['normal', '일반'], ['hard', '하드 · 소품 동작 80%']], state.difficulty)
   options('mode', [['classic', '기본 숨바꼭질'], ['infection', '감염 술래잡기'], ['rescue', '구출 작전']], state.mode)
   options(
     'hunterCount',
@@ -473,6 +487,7 @@ function teacherPanel(out) {
  <div id="teacherMode" role="group" aria-label="선생님 참여 방식">
  <button id="watch">관전하기</button><button id="participate">직접 참가</button></div>
  <label>게임 방식<select id="mode"></select></label>
+ <label>난이도<select id="difficulty"></select></label>
  <label>맵<select id="map"></select></label>
  <label>제한 시간<select id="duration"></select></label>
  <label>학생 정원<select id="limit"></select></label>
@@ -498,6 +513,7 @@ function render() {
     if (host) teacherPanel(out)
     else
       room.innerHTML = `<section class="panel stack"><div>${state.mode === 'infection' ? '감염 술래잡기 · 잡히면 5초 뒤 술래가 돼요!<br>' : ''}${state.mode === 'rescue' ? '구출 작전 · 캔디섬' : state.festival ? '달빛 등불축제' : state.station ? '우주 정거장' : state.indoor ? '별빛 쇼핑몰' : '구름마을 광장'} · ${durationLabel(state.duration)} · 술래 ${state.hunterCount}명</div><div id="code">${code}</div>
+ ${state.difficulty === 'hard' ? '<strong>하드 모드 · 웃긴 소품 동작이 자주 나와요!</strong>' : ''}
  <div>${state.teacherPlays ? '선생님도 함께해요!' : '선생님은 관전해요.'}</div>
  <div>참가한 친구 · ${names.length} / ${state.limit}</div><div class="list">${names.map((n) => '<span>' + n + '</span>').join('')}</div>
  <p>선생님이 시작할 때까지 기다려 주세요.</p>${out}</section>`
