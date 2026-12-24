@@ -91,12 +91,14 @@ for (const [x, z] of [
   [-47, 5],
 ])
   fixture(x, z, 1.9, 1.9, night, 'pier')
-export function area(x, y) {
+export const showroomNames = ['책장 전시관','식물 정원','여행 가방','라디오 상점','수납 가구','소파 전시관','생활 소품','화분 상점']
+export function area(x, y, showroom = false) {
   const u = (x - 400) / 20,
     z = (y - 274) / 20
+  const hall = halls.findIndex(h => u >= h.left && u <= h.right && h.side*z >= h.depth)
+  if (hall >= 0) return showroom ? showroomNames[hall] : halls[hall].name
+  if (showroom) return u < -32 ? '2층 전시장' : u < -20 ? '연결 경사로' : '소품 백화점'
   return (
-    halls.find((h) => u >= h.left && u <= h.right && h.side * z >= h.depth)
-      ?.name ??
     (u < -32
       ? '2층 정원'
       : u < -20

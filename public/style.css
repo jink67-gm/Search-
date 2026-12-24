@@ -1127,3 +1127,22 @@ dialog {
   #dashboard label { margin: 6px 0; }
   #teacherMode { margin-bottom: 10px; }
 }
+#headStart {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  pointer-events: auto;
+  background: radial-gradient(circle at center, #214c79, #101b39 80%);
+  font-size: clamp(20px, 4vmin, 34px);
+}
+#headStart strong {
+  display: block;
+  margin: 2vh 0;
+  font-size: 28vmin;
+  line-height: 1.1;
+  color: #ffdb48;
+  text-shadow: 0 0.05em #a44928;
+}

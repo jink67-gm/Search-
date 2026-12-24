@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { WebSocket } from 'ws'
-import { serve, furnish, deal, handle, rescueTick, tick } from './server.js'
+import { rescueSites, serve, furnish, deal, handle, rescueTick, tick } from './server.js'
 process.env.TEACHER_PIN = String(randomInt(1000, 10000))
 
 async function setup(t) {
@@ -103,6 +103,7 @@ test('teacher PIN and room access', async (t) => {
   await s.next('closed')
 })
 test('two students play, reconnect, calm, scan and restart', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1000000 })
   const { open } = await setup(t),
     host = await open()
   host.send('create', { pin: process.env.TEACHER_PIN })
@@ -115,7 +116,7 @@ test('two students play, reconnect, calm, scan and restart', async (t) => {
   const playing = players.map((s) => s.next('room', (m) => m.phase === 'play'))
   host.send('start')
   const roles = await Promise.all(playing)
-  assert.equal(roles[0].furniture.length, 36)
+  assert.equal(roles[0].furniture, undefined)
   assert.deepEqual(roles[0].furniture, roles[1].furniture)
   const i = roles.findIndex((p) => p.role === 'hide')
   const find = players[1 - i],
@@ -146,6 +147,7 @@ test('two students play, reconnect, calm, scan and restart', async (t) => {
   rejoin.send('stop')
   // Aim above the robots so a random last-player hit cannot end the round
   // before the beam frame and the teacher's stop command.
+  t.mock.timers.tick(5000)
   find.send('scan', { yaw: 0, pitch: -0.3 })
   await rejoin.next('frame', (m) => m.beam)
   const result = host.next('room', (m) => m.phase === 'end')
@@ -175,6 +177,7 @@ test('practice contains three hidden bots and cannot be joined', async (t) => {
 })
 
 test('a full class gets one detective, 29 runners and a spectator host', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1000000 })
   const { open } = await setup(t)
   const host = await open()
   host.send('create', { pin: process.env.TEACHER_PIN })
@@ -198,6 +201,7 @@ test('a full class gets one detective, 29 runners and a spectator host', async (
   assert.equal(roles.filter((m) => m.role === 'find').length, 1)
   const hidden = roles.filter((m) => m.role === 'hide')
   assert.equal(new Set(hidden.map((m) => m.me)).size, 29)
+  t.mock.timers.tick(5000)
   const [watch, ...frames] = await Promise.all(
     [host, ...students].map((s) => s.next('frame')),
   )
@@ -446,6 +450,7 @@ test('solo hiding has no hunter, deadline or scans and supports actions, calm an
 })
 
 test('a teacher can play both roles with one student, then switch back to watching', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1000000 })
   const { open } = await setup(t)
   const host = await open()
   host.send('create', { pin: process.env.TEACHER_PIN })
@@ -471,6 +476,19 @@ test('a teacher can play both roles with one student, then switch back to watchi
   assert.equal(detective.roster.length, 1)
   assert.equal((await student.next('frame')).total, 1)
   host.send('settings', { key: 'teacherPlays', value: false })
+  const blind = await host.next('frame')
+  assert.equal(blind.blind,5)
+  assert.deepEqual(blind.actors,[])
+  host.send('move', { x: 455, y: 400 })
+  host.send('scan', {yaw:0,pitch:0.1})
+  t.mock.timers.tick(4999)
+  const last = await host.next('frame', m=>m.blind===1)
+  assert.equal(last.beam,null)
+  assert.deepEqual(last.hunter,blind.hunter)
+  assert.deepEqual(last.actors,[])
+  t.mock.timers.tick(1)
+  const ready = await host.next('frame', m=>!m.blind)
+  assert.ok(ready.actors.length)
   host.send('move', { x: 455, y: 400 })
   await host.next('frame', (m) => m.hunter[3] === 'walk')
   host.send('stop')
@@ -547,25 +565,26 @@ test('team markers, sprint, bunny jump, full gauge and last 15 seconds use serve
   assert.deepEqual((await b.next('frame')).allies, [one.me])
   assert.equal((await hunter.next('frame')).allies, undefined)
   assert.equal((await host.next('frame')).allies, undefined)
+  advance(5000)
   hunter.send('run')
   hunter.send('move', { x: 455, y: 400 })
   const fast = await hunter.next('frame', (m) => m.running)
   assert.equal(fast.hunter[3], 'run')
   assert.equal(fast.stamina, 100)
   advance(5000)
-  const tired = await hunter.next('frame', (m) => m.seconds === 55)
+  const tired = await hunter.next('frame', (m) => m.seconds === 50)
   assert.equal(tired.running, false)
   assert.equal(tired.exhausted, true)
   assert.equal(tired.stamina, 0)
   hunter.send('halt')
   hunter.send('walk')
   advance(2000)
-  const rested = await hunter.next('frame', (m) => m.seconds === 53)
+  const rested = await hunter.next('frame', (m) => m.seconds === 48)
   assert.equal(rested.stamina, 25)
   assert.equal(rested.exhausted, false)
   a.send('run')
   advance(1000)
-  const idle = await a.next('frame', (m) => m.seconds === 52)
+  const idle = await a.next('frame', (m) => m.seconds === 47)
   assert.equal(idle.stamina, 100)
   assert.equal(idle.running, false)
   a.send('walk')
@@ -576,19 +595,19 @@ test('team markers, sprint, bunny jump, full gauge and last 15 seconds use serve
   )
   assert.equal(self(early, one.me)[6], false)
   assert.equal(early.performing, true)
-  assert.equal(early.charge, 53)
+  assert.equal(early.charge, 86)
   assert.deepEqual(early.choices, one.choices)
   a.send('choose', { move: one.choices[1] })
   assert.equal((await a.next('frame')).chosen, one.choices[0])
   advance(1000)
-  const held = await a.next('frame', (m) => m.seconds === 51)
-  assert.equal(held.charge, 33)
+  const held = await a.next('frame', (m) => m.seconds === 46)
+  assert.equal(held.charge, 66)
   assert.equal(self(held, one.me)[3], one.choices[0])
   a.send('release')
   const stopped = await a.next('frame', (m) => !m.performing)
   assert.notEqual(self(stopped, one.me)[3], one.choices[0])
   assert.equal(stopped.charge, held.charge)
-  advance(6000)
+  advance(1000)
   const refilled = await a.next('frame', (m) => m.seconds === 45)
   assert.equal(refilled.charge, 73)
   const big = await b.next('frame', (m) => m.seconds === 45)
@@ -729,6 +748,7 @@ test('teacher can run the station and then return to the mall', async (t) => {
 })
 
 test('two detectives have independent views, inputs and scan timers', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1000000 })
   const { open } = await setup(t)
   const host = await open()
   host.send('create', { pin: process.env.TEACHER_PIN })
@@ -754,6 +774,9 @@ test('two detectives have independent views, inputs and scan timers', async (t) 
   const second = players[roles.findIndex((m) => m.me === -2)]
   const runner = players[roles.findIndex((m) => m.role === 'hide')]
   const first = players[0]
+  assert.equal((await second.next('frame')).blind,5)
+  assert.equal((await first.next('frame')).blind,5)
+  t.mock.timers.tick(5000)
   const view = await second.next('frame')
   assert.equal(view.hunter[0], -2)
   assert.equal(view.otherHunters[0][0], -1)
@@ -778,10 +801,10 @@ test('only a midpoint draw can offer a prop, always as an optional second card',
       assert.equal(limit, 5)
       return n
     }
-    deal(actor, false, roll, () => 4)
+    deal(actor, false, roll)
     const first = actor.choices
     assert.ok(first.every((m) => regularMotions.includes(m)))
-    deal(actor, true, roll, () => 4)
+    deal(actor, true, roll)
     assert.equal(new Set([...first, ...actor.choices]).size, 4)
     assert.equal(actor.chosen, actor.choices[0])
     assert.ok(regularMotions.includes(actor.chosen))
@@ -895,9 +918,13 @@ test('ghost roster is private, cannot move the captive and disappears after resc
   assert.deepEqual(captive.last.ghost, [[-1, '가'], [helper.actor.id, '다']])
   for (const p of [host, hunter, helper]) assert.equal(p.last.ghost, undefined)
   assert.ok(!captive.last.actors.some(([id]) => id === captive.actor.id))
-  tick(room, now + 2500)
+  tick(room, now + 1500)
+  assert.equal(helper.last.rescueSeconds, 3)
   assert.equal(helper.last.rescueProgress, 50)
-  tick(room, now + 5001)
+  tick(room, now + 2999)
+  assert.equal(room.found, 1)
+  tick(room, now + 3000)
+  assert.equal(helper.last.rescueSeconds, 5)
   assert.equal(captive.last.ghost, undefined)
   assert.ok(captive.last.actors.some(([id]) => id === captive.actor.id))
 })
@@ -1118,7 +1145,7 @@ test('hard offers a prop on four of five rolls at both selections without repeat
         assert.equal(limit, 5)
         rolls++
         return n
-      }, () => 4)
+      })
       assert.equal(rolls, 1)
       assert.equal(actor.choices.filter(m => propMotions.includes(m)).length, n < 4 ? 1 : 0)
       assert.ok(actor.choices.some(m => regularMotions.includes(m)))
@@ -1150,15 +1177,18 @@ test('difficulty is set by the teacher in the lobby and available in practice', 
   assert.equal((await solo.next('room')).difficulty, 'hard')
 })
 
-test('furniture rolls are independent of bonus props and exclude the current form', () => {
-  assert.equal(disguises.length, 6)
+test('only prop mode deals transformations and both cards are new furniture', () => {
   for (const hard of [true,false]) for (const midpoint of [true,false]) {
-    for (let n=0; n<5; n++) for (let k=0; k<5; k++) {
-      const actor = {hard, form:'radio', choices:['planter','duck']}
-      deal(actor, midpoint, () => n, () => k)
-      assert.equal(new Set([...actor.choices, 'radio','planter','duck']).size, 5)
-      assert.equal(actor.choices.some(m=>disguises.includes(m)), k < (hard ? 2 : 1))
+    for (let n=0; n<5; n++) {
+      const actor = {hard}
+      deal(actor, midpoint, () => n)
+      assert.ok(!actor.choices.some(m=>disguises.includes(m)))
       assert.equal(actor.choices.some(m=>propMotions.includes(m)), hard ? n<4 : midpoint && n===0)
+      const prop = {hard, propMode:true, form:'radio', choices:['planter','bookshelf']}
+      deal(prop, midpoint)
+      assert.equal(new Set([...prop.choices, 'radio','planter','bookshelf']).size, 5)
+      assert.ok(prop.choices.every(m=>disguises.includes(m)))
+      assert.equal(prop.form,'radio')
     }
   }
 })
@@ -1166,11 +1196,11 @@ test('furniture rolls are independent of bonus props and exclude the current for
 test('a disguise survives release, walking, jumping and midpoint until the next choice', () => {
   const now = Date.now()
   const a = { id:0, x:400, y:560, tx:400, ty:560, special:true,
-    choices:['armchair','wave'], period:15000, clue:now+60000 }
+    propMode:true, choices:['armchair','radio'], period:15000, clue:now+60000 }
   const host = {hunter:{id:-1,x:400,y:740,tx:400,ty:740}}
   const player = {actor:a}
   const room = {host, players:[player], actors:[a], detectives:[host], started:now-29500,
-    end:now+30500, phase:'play', mode:'classic', nextSignal:now+20000, signalEnd:0}
+    end:now+30500, phase:'play', mode:'props', nextSignal:now+20000, signalEnd:0}
   for (const p of [host,player]) {
     p.room = room
     p.ws = {user:p,readyState:1,send:msg=>{p.frame=JSON.parse(msg)}}
@@ -1195,17 +1225,25 @@ test('a disguise survives release, walking, jumping and midpoint until the next 
   assert.equal(host.frame.actors[0][7],'armchair')
   send('choose','armchair')
   assert.equal(a.form,'armchair')
-  const other = a.choices.find(m=>!disguises.includes(m))
+  const other = a.choices[1]
   send('choose',other)
   tick(room,now+1600)
-  assert.equal(host.frame.actors[0][7],undefined)
-  assert.equal(a.form,null)
+  assert.equal(host.frame.actors[0][7],other)
+  assert.equal(a.form,other)
 })
 
-test('every map has balanced disguise matches and room to hide in partial furniture rows', () => {
-  for (const map of [{},{indoor:true},{indoor:true,station:true},{festival:true},{mode:'rescue',rescue:true}]) {
-    const furniture = furnish(map)
-    const count = map.indoor || map.festival || map.rescue ? 36 : 18
+test('the prop store has balanced furniture rows and 42 clear hiding spots', () => {
+  for (const mode of ['classic','rescue','infection']) assert.deepEqual(furnish({mode}),[])
+  for (let trial=0;trial<3;trial++) {
+    const map = {mode:'props',indoor:true}
+    const vacancies = []
+    const furniture = furnish(map,vacancies)
+    const count = 126
+    assert.equal(vacancies.length,42)
+    for (const {x,y} of vacancies) {
+      const p = constrain({...map,x,y,furniture})
+      assert.deepEqual([p.x,p.y],[x,y])
+    }
     assert.equal(furniture.length,count)
     for (const form of disguises)
       assert.equal(furniture.filter(b => b.form === form).length,count/6)
@@ -1234,7 +1272,6 @@ test('every map has balanced disguise matches and room to hide in partial furnit
         moveBody(approach,-u*15,-v*15)
         constrain(approach)
         assert.equal(Math.hypot(approach.x-b.x,approach.y-b.y),36)
-        if (map.rescue) for (const [,py] of pads) assert.ok(Math.abs(b.y-py)>=80)
       }
     }
   }
@@ -1249,4 +1286,103 @@ test('ordinary furniture attracts the same scan as a disguised player and shield
   assert.equal(real.target,chair)
   assert.equal(disguised.target,player)
   assert.equal(real.y,disguised.y)
+})
+
+test('camping warning resets outside seven metres and relocates to the safest available site', () => {
+  const [x,y] = pads[0]
+  const h = {x:x+140,y}
+  const other = {x:1240,y:874}
+  const room = {host:{},players:[],actors:[],detectives:[h,other].map(hunter=>({hunter,ws:{}}))}
+  rescueTick(room,0)
+  rescueTick(room,7999)
+  assert.equal(h.padWarning,undefined)
+  rescueTick(room,8000)
+  assert.deepEqual(h.padWarning,{label:'A',seconds:4})
+  h.x++
+  rescueTick(room,11000)
+  assert.equal(h.padWarning,undefined)
+  h.x--
+  rescueTick(room,12000)
+  rescueTick(room,23999)
+  assert.deepEqual(room.pads,pads)
+  assert.equal(h.padWarning.seconds,1)
+  rescueTick(room,24000)
+  const distance = ([a,b]) => Math.min(...[h,other].map(p=>Math.hypot(a-p.x,b-p.y)))
+  const sites = rescueSites.filter(([a,b])=>pads.every(([u,v])=>Math.hypot(a-u,b-v)>=480))
+  assert.equal(distance(room.pads[0]),Math.max(...sites.map(distance)))
+  assert.equal(room.pads[1],pads[1])
+  assert.notEqual(room.pads[0],pads[0])
+  assert.equal(h.padWarning,undefined)
+  assert.deepEqual(pads,[[160,-86],[640,634]])
+})
+
+test('two hunters can move both pads, but a runner charging one protects it', () => {
+  const detectives = pads.map(([x,y])=>({ws:{},hunter:{x,y:y+100}}))
+  const helper = {ws:{},actor:{x:400,y:274}}
+  const room = {host:{},players:[helper],actors:[{caught:1,period:15000}],total:3,found:1,rescues:0,detectives}
+  rescueTick(room,0)
+  rescueTick(room,12000)
+  assert.equal(room.pads.length,2)
+  for (const p of room.pads) assert.ok(!pads.includes(p))
+  const [[x,y],[u,v]] = room.pads
+  assert.ok(Math.hypot(x-u,y-v)>=480)
+  Object.assign(detectives[0].hunter,{x,y:y+100})
+  rescueTick(room,13000)
+  Object.assign(helper.actor,{x,y})
+  rescueTick(room,24000)
+  rescueTick(room,25000)
+  assert.equal(room.pads[0],helper.actor.pad)
+  assert.equal(detectives[0].hunter.padWarning,undefined)
+  rescueTick(room,28999)
+  assert.equal(room.found,1)
+  rescueTick(room,29000)
+  assert.equal(room.found,0)
+  assert.equal(room.actors[0].x,-440)
+})
+
+test('all rescue destinations have room for the whole button on candy island', () => {
+  const furniture = furnish({mode:'rescue'})
+  for (const [x,y] of rescueSites) {
+    const p = constrain({x,y,rescue:true,furniture},72)
+    assert.deepEqual([p.x,p.y],[x,y])
+  }
+})
+
+test('prop rooms share a showroom, preserve it on resume and restore prior settings', async t => {
+  const { open } = await setup(t)
+  const host = await open(), student = await open()
+  host.send('create', {pin:process.env.TEACHER_PIN})
+  const {code} = await host.next('room')
+  student.send('join',{code,name:'소품'})
+  const {token} = await student.next('room')
+  async function set(key,value) {
+    host.send('settings',{key,value})
+    return host.next('room', m=>m[key]===value)
+  }
+  await set('teacherPlays', true)
+  await set('selected','teacher')
+  await set('difficulty','hard')
+  host.send('settings',{key:'map',value:'festival'})
+  await host.next('room',m=>m.festival)
+  await set('mode','rescue')
+  const store = await set('mode','props')
+  assert.ok(store.indoor && !store.station && !store.festival)
+  host.send('start')
+  const shop = await host.next('room',m=>m.phase==='play')
+  assert.equal(shop.furniture.length,126)
+  const first = await student.next('frame')
+  assert.equal(first.actors.length,1)
+  assert.ok(first.choices.every(m=>disguises.includes(m)))
+  assert.equal(first.actors[0][7],first.choices[0])
+  student.close()
+  const again = await open()
+  again.send('resume',{code,token})
+  assert.deepEqual((await again.next('room')).furniture,shop.furniture)
+  host.send('stop')
+  await host.next('room',m=>m.phase==='end')
+  host.send('again')
+  await host.next('room',m=>m.phase==='lobby')
+  const normal = await set('mode','classic')
+  assert.ok(normal.festival && !normal.indoor)
+  assert.equal(normal.difficulty,'hard')
 })

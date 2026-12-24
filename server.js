@@ -103,6 +103,7 @@ function sync(r) {
       hunterCount: r.hunterCount,
       mode: r.mode,
       difficulty: r.difficulty,
+      blind: p.hunter?.blindUntil > Date.now(),
       furniture: r.phase === 'play' ? r.furniture : undefined,
       role: p.hunter
         ? 'find'
@@ -179,30 +180,17 @@ function leave(p, kicked = false) {
   sync(r)
 }
 // Anchors in metres, facing in quarter turns. Keep crossings and spawn lanes clear.
-const furnitureSites = {
-  tutorial: [
-    [-16,-16,0],[16,-16,0],[-30,0,1],[30,0,-1],[-16,16,2],[16,16,2],
-  ],
-  museum: [
-    [-48,-34,0],[-54,-6,1],[-51,31,2],[-10,-34,0],[19,-33,0],[51,-32,0],
-    [-9,34,2],[24,33,2],[50,33,2],[55,1,-1],[11,7,2],[24,-9,0],
-  ],
-  station: [
-    [-53,-28,1],[-34,-35,0],[-19,-20,0],[19,-20,0],[34,-35,0],[53,-28,-1],
-    [-53,28,1],[-34,35,2],[34,35,2],[53,28,-1],[-24.5,5,2],[24.5,-5,0],
-  ],
-  festival: [
-    [-44,-19,0],[-16,-31,0],[11,-31,0],[50,-12,2],[-45,3,0],[-10,6,2],
-    [12,7,0],[52,4,-1],[-42,22,2],[-14,30,2],[17,30,2],[47,24,0],
-  ],
-  island: [
-    [-51,-22,0],[-28,-24,0],[26,-22,0],[51,-24,0],[-37,3,1],[-17,10,2],
-    [16,-11,0],[37,-2,-1],[-51,23,2],[-28,23,2],[28,24,2],[52,22,2],
-  ],
-}
-export function furnish(room) {
-  const map = room.mode === 'rescue' ? 'island' : room.festival ? 'festival'
-    : room.station ? 'station' : room.indoor ? 'museum' : 'tutorial'
+const furnitureSites = [
+  [-57,-35,0],[-45,-35,0],[-12,-35,0],[-1,-35,0],[13,-35,0],[24,-35,0],
+  [39,-35,0],[53,-35,0],[-57,35,2],[-45,35,2],[-12,35,2],[0,35,2],
+  [24,35,2],[41,35,2],[53,35,2],[-57,-28,0],[-45,-28,0],[13,-28,0],
+  [24,-28,0],[53,-28,0],[-57,28,2],[-45,28,2],[24,28,2],[55,28,2],
+  [-57,-21,0],[39,-21,0],[53,-21,0],[-57,21,2],[55,21,2],[-57,-4,0],
+  [-45,-4,0],[-12,-4,0],[12,-4,0],[23,-4,0],[53,-4,0],[-57,5,2],
+  [11,5,2],[53,5,2],[-57,-11,0],[0,-11,0],[-12,12,2],[53,12,2],
+]
+export function furnish(room, vacancies = []) {
+  if (room.mode !== 'props') return []
   // Vary row lengths so adding a fourth item does not reveal a player.
   const sets = [
     ['bookshelf','armchair'], ['suitcase','dresser','radio','planter'],
@@ -210,17 +198,19 @@ export function furnish(room) {
     ['suitcase','radio','suitcase','dresser'], ['radio','planter'],
   ]
   let deck = []
-  return furnitureSites[map].flatMap(([x,z,turn]) => {
+  return furnitureSites.flatMap(([x,z,turn]) => {
     if (!deck.length) deck = [...sets]
     const [items] = deck.splice(randomInt(deck.length),1)
     const slots = [0,1,2,3]
     while (slots.length > items.length) slots.splice(randomInt(slots.length),1)
     const angle = turn*Math.PI/2
-    return items.map((form,i) => {
-      const offset = (slots[i] - 1.5)*44
-      return { form, angle, w:18, d:18, x:400+x*20+Math.round(offset*Math.cos(angle)),
+    function point(slot) {
+      const offset = (slot-1.5)*44
+      return { angle, x:400+x*20+Math.round(offset*Math.cos(angle)),
         y:274+z*20-Math.round(offset*Math.sin(angle)) }
-    })
+    }
+    for (let i=0; i<4; i++) if (!slots.includes(i)) vacancies.push(point(i))
+    return items.map((form,i) => ({ ...point(slots[i]), form, w:18, d:18 }))
   })
 }
 function freeSpot(station, occupied = []) {
@@ -300,13 +290,21 @@ function lockChoice(a) {
   a.form = disguises.includes(a.chosen) ? a.chosen : null
 }
 
-export function deal(a, midpoint = false, roll = randomInt, formRoll = randomInt) {
+export function deal(a, midpoint = false, roll = randomInt) {
+  if (a.propMode) {
+    const pool = disguises.filter(m => m !== a.form && !a.choices?.includes(m))
+    const first = pick(pool)
+    a.choices = [first, pick(pool.filter(m => m !== first))]
+    a.chosen = first
+    a.form ??= first
+    a.locked = false
+    return
+  }
   const bonus = a.hard ? roll(5) < 4 : midpoint && roll(5) === 0
   // Draw without replacement so every gesture gets a turn.
   a.deck ??= []
   const next = []
-  const transform = formRoll(5) < (a.hard ? 2 : 1)
-  while (next.length < 2 - Number(bonus) - Number(transform)) {
+  while (next.length < (bonus ? 1 : 2)) {
     if (!a.deck.length) a.deck = [...motions]
     let available = a.deck.filter(
       (m) => !a.choices?.includes(m) && !next.includes(m),
@@ -322,8 +320,6 @@ export function deal(a, midpoint = false, roll = randomInt, formRoll = randomInt
     if (a.deck.includes(move)) a.deck.splice(a.deck.indexOf(move), 1)
     next.push(move)
   }
-  if (transform)
-    next.push(pick(disguises.filter(m => m !== a.form && !a.choices?.includes(m))))
   if (bonus) {
     const prop = pick(propMotions.filter(m => !a.choices?.includes(m)))
     if (a.hard && randomInt(2)) next.unshift(prop)
@@ -354,8 +350,10 @@ function start(r) {
     r.detectives.push(pick(fresh.length ? fresh : pool))
   }
   r.last = r.detectives.map((q) => q.id)
-  r.furniture = furnish(r)
-  const occupied = [...r.furniture]
+  const propMode = r.mode === 'props'
+  const vacancies = []
+  r.furniture = propMode ? furnish(r, vacancies) : undefined
+  const occupied = [...(r.furniture ?? [])]
   for (const [i, p] of r.detectives.entries()) {
     const { x, y } = rescue
       ? { x: [400, -440, 1240, -220, 1020][i], y: [490, 514, 34, -206, 754][i] }
@@ -385,22 +383,25 @@ function start(r) {
     : bots
       ? ['딸기', '포도', '망고'].map((name) => ({ name }))
       : playing.filter((p) => !p.hunter)
+  const started = Date.now()
+  if (!r.solo) for (const p of r.detectives) p.hunter.blindUntil = started + 5000
   Object.assign(r, {
     phase: 'play',
     beam: null,
-    started: Date.now(),
+    started,
     secondHalf: false,
     nextSignal: Date.now() + 20000,
     signalEnd: 0,
     total: hidden.length,
     rescues: 0,
+    pads: rescue ? [...pads] : undefined,
     found: 0,
     miss: 0,
     end: r.freePractice
       ? null
       : Date.now() + (r.duration ?? (r.indoor || r.festival ? 240 : seconds)) * 1000,
   })
-  const count = r.indoor || r.festival ? Math.max(28, hidden.length + 10) : Math.max(24, hidden.length + 5)
+  const count = propMode ? hidden.length : r.indoor || r.festival ? Math.max(28, hidden.length + 10) : Math.max(24, hidden.length + 5)
   const spots = Array.from({ length: count }, (_, i) => i)
   const cols = Math.ceil(Math.sqrt(count * 1.6))
   r.actors = spots.map((id) => {
@@ -412,7 +413,13 @@ function start(r) {
       ),
       auto: true,
     }
-    if (r.festival || rescue) {
+    if (propMode) {
+      const safe = vacancies.filter(b => occupied.every(o => Math.hypot(b.x-o.x,b.y-o.y) >= 40))
+      const slot = pick(safe)
+      vacancies.splice(vacancies.indexOf(slot),1)
+      Object.assign(a, slot, {indoor:true, propMode})
+      occupied.push(a)
+    } else if (r.festival || rescue) {
       Object.assign(a, outdoorSpot(a, occupied))
       occupied.push(a)
     } else if (r.indoor) {
@@ -420,7 +427,7 @@ function start(r) {
       occupied.push(a)
     }
     constrain(a)
-    target(a)
+    if (!propMode) target(a)
     return a
   })
   for (const p of hidden) {
@@ -437,7 +444,7 @@ function start(r) {
       carrot: bots ? null : carrot(a),
       collected: 0,
     })
-    if (!bots) {
+    if (!bots || propMode) {
       a.tx = a.x
       a.ty = a.y
     }
@@ -505,25 +512,82 @@ function stopInputs(p, now) {
     }
   }
 }
+// All sites are on open frosting paths. Coordinates are in server units.
+export const rescueSites = [
+  ...pads,
+  ...[-1,1].flatMap(s => [
+    [41*s,-28], [42*s,-18], [42*s,9*s], [42*s,18], [41*s,28],
+    [12*s,-18*s], [12*s,30*s], [0,18*s],
+  ].map(([x,z]) => [400+x*20,274+z*20])),
+]
+const holdTime = r => r.total - r.found === 1 ? 3000 : rescueHoldMs
+function checkCamping(r, now, busy) {
+  const hunters = (r.detectives ?? []).filter(p => p.ws).map(p => p.hunter)
+  const moving = new Set()
+  for (const h of hunters) {
+    h.padWarning = undefined
+    const pad = r.pads.find(([x,y]) => Math.hypot(x-h.x,y-h.y) <= 7*20)
+    if (!pad || busy.has(pad)) {
+      h.guarding = null
+      continue
+    }
+    if (h.guarding !== pad) {
+      h.guarding = pad
+      h.guardStart = now
+    }
+    const elapsed = now - h.guardStart
+    if (elapsed >= 12000) moving.add(pad)
+    else if (elapsed >= 8000) h.padWarning = {
+      label: 'AB'[r.pads.indexOf(pad)], seconds: Math.ceil((12000-elapsed)/1000),
+    }
+  }
+  const labels = []
+  for (const pad of moving) {
+    const i = r.pads.indexOf(pad)
+    // Maximize the distance to the closest hunter and keep A and B apart.
+    let best = -1, nextPad = pad
+    for (const site of rescueSites) {
+      const [x,y] = site
+      if (r.pads.some(([u,v]) => Math.hypot(x-u,y-v) < 24*20)) continue
+      const distance = Math.min(...hunters.map(h => Math.hypot(x-h.x,y-h.y)))
+      if (distance > best) {
+        best = distance
+        nextPad = site
+      }
+    }
+    r.pads[i] = nextPad
+    labels.push('AB'[i])
+    for (const h of hunters) if (h.guarding === pad) {
+      h.guarding = null
+      h.padWarning = undefined
+    }
+  }
+  if (labels.length)
+    for (const p of group(r)) notice(p, '탈출 버튼 ' + labels.join('·') + ' 이동! 지도를 확인해요.')
+}
 // Only connected runners can charge a pad. Both pads share one release queue.
 export function rescueTick(r, now) {
   const waiting = r.actors.filter((a) => a.caught).sort((a, b) => a.caught - b.caught)
+  r.pads ??= [...pads]
+  const busy = new Set()
   let helper
   for (const p of group(r)) {
     const a = p.actor
     if (!a) continue
     const pad = waiting.length && p.ws && !a.caught
-      ? pads.find(([x, y]) => Math.hypot(a.x - x, a.y - y) <= padRadius)
+      ? r.pads.find(([x, y]) => Math.hypot(a.x - x, a.y - y) <= padRadius)
       : null
     if (pad !== a.pad) {
       a.pad = pad
       a.since = now
     }
-    if (pad && now - a.since >= rescueHoldMs) helper ??= a
+    if (pad) busy.add(pad)
+    if (pad && now - a.since >= holdTime(r)) helper ??= a
   }
+  checkCamping(r, now, busy)
   if (!helper) return
   const friend = waiting[0]
-  const x = helper.pad === pads[0] ? -440 : 1240
+  const x = helper.pad === r.pads[0] ? -440 : 1240
   const y = 274
   Object.assign(friend, {
     caught: 0, x, y, tx: x, ty: y, direction: null, clue: now + friend.period,
@@ -557,7 +621,7 @@ export function tick(r, now) {
   const hunters = r.detectives.map((p) => p.hunter)
   const bodies = [...alive, ...hunters]
   for (const a of bodies) {
-    if (a.auto && --a.change <= 0) target(a)
+    if (a.auto && !a.propMode && --a.change <= 0) target(a)
     // Held controls are directions, independent of delayed rendered positions.
     // Expire a lost release even if the browser stops sending frames.
     if (a.direction) {
@@ -679,10 +743,14 @@ export function tick(r, now) {
     const beam = p.hunter ? p.hunter.beam : r.beam
     send(p, {
       type: 'frame',
-      rescueProgress: a?.pad ? Math.floor((now - a.since) * 100 / rescueHoldMs) : undefined,
+      pads: r.pads,
+      padWarning: p.hunter?.padWarning,
+      rescueSeconds: r.pads ? holdTime(r)/1000 : undefined,
+      rescueProgress: a?.pad ? Math.floor((now - a.since) * 100 / holdTime(r)) : undefined,
       safe: a?.safeUntil > now ? Math.ceil((a.safeUntil - now) / 1000) : undefined,
       ghost: a?.caught ? subjects : undefined,
-      actors: a ? actors : view(focus),
+      blind: p.hunter?.blindUntil > now ? Math.ceil((p.hunter.blindUntil-now)/1000) : 0,
+      actors: p.hunter?.blindUntil > now ? [] : a ? actors : view(focus),
       hunter: positions.find((row) => row[0] === focus?.id) ?? null,
       otherHunters: positions.filter((row) => row[0] !== focus.id),
       beam: beam?.until > now ? beam : null,
@@ -752,11 +820,11 @@ export function handle(ws, m, ip) {
         locked: false,
         selectedIds: [null],
         hunterCount: 1,
-        mode: 'classic',
+        mode: solo && m.map === 'props' ? 'props' : 'classic',
         difficulty: solo && m.difficulty === 'hard' ? 'hard' : 'normal',
         solo,
         freePractice: solo && m.role === 'hide',
-        indoor: !solo || m.map === 'museum' || m.map === 'station',
+        indoor: !solo || ['museum','station','props'].includes(m.map),
         station: solo && m.map === 'station',
         festival: solo && m.map === 'festival',
         phase: 'lobby',
@@ -829,7 +897,7 @@ export function handle(ws, m, ip) {
           value >= Math.max(2, r.players.length) &&
           value <= 30) ||
         (key === 'difficulty' && ['normal', 'hard'].includes(value)) ||
-        (key === 'mode' && ['classic', 'infection', 'rescue'].includes(value)) ||
+        (key === 'mode' && ['classic', 'infection', 'rescue', 'props'].includes(value)) ||
         (key === 'hunterCount' &&
           Number.isInteger(value) &&
           value >= 1 &&
@@ -843,13 +911,15 @@ export function handle(ws, m, ip) {
             !r.selectedIds.some((id, i) => i !== slot && id === value))))
       if (!valid) return notice(p, '설정값을 확인해 주세요.')
       if (key === 'mode' && value !== r.mode) {
-        if (value === 'rescue') {
+        if (r.mode === 'rescue' || r.mode === 'props') Object.assign(r, r.savedMap)
+        if (value === 'rescue' || value === 'props') {
           r.savedMap = { indoor: r.indoor, station: r.station, festival: r.festival }
-          r.indoor = r.station = r.festival = false
-        } else if (r.mode === 'rescue') Object.assign(r, r.savedMap)
+          r.indoor = value === 'props'
+          r.station = r.festival = false
+        }
       }
       if (key === 'map' || key === 'indoor') {
-        if (r.mode === 'rescue') return
+        if (r.mode === 'rescue' || r.mode === 'props') return
         r.station = value === 'station'
         r.festival = value === 'festival'
         r.indoor = key === 'map' ? value === 'museum' || r.station : value
@@ -881,7 +951,7 @@ export function handle(ws, m, ip) {
   }
   if (r.phase !== 'play') return
   if (r.end !== null && now >= r.end) return finish(r, '시간이 다 됐어요!')
-  if (p.hunter?.readyAt > now) return
+  if (p.hunter?.readyAt > now || p.hunter?.blindUntil > now) return
   if (m.cmd === 'scan' && p.hunter && !scanDelay(r, p.hunter, now)) {
     if (
       !Number.isFinite(m.yaw) ||

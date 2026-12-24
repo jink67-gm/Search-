@@ -1,6 +1,6 @@
 import { spaceport } from './spaceport.js'
 import { stationWalls, lanes } from './station.js'
-import { elevation, walls, halls, clearance, visible, halfWidth, halfDepth } from './museum.js'
+import { showroomNames, elevation, walls, halls, clearance, visible, halfWidth, halfDepth } from './museum.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from './rounded.js'
 import {
@@ -521,7 +521,7 @@ function makeDisguise(kind) {
 }
 
 // Render the same geometry and contact shadow for scenery and transformed robots.
-// Batch the scenery so all 36 objects need only seven draw calls.
+// Batch the scenery so all 126 objects need only seven draw calls.
 function furnishedRoom(state) {
   const group = new T.Group()
   function batch(source, items) {
@@ -1044,7 +1044,7 @@ function createReels(template) {
   const actors = [template.clone(), template.clone()]
   stage.add(...actors)
   view.setScissorTest(true)
-  const pool = regularMotions
+  let pool = regularMotions
   let start,
     last = 0,
     choices
@@ -1055,6 +1055,7 @@ function createReels(template) {
     },
     spin(pair, t) {
       choices = pair
+      pool = pair.every(m => disguises.includes(m)) ? disguises : regularMotions
       start = t
     },
     draw(t) {
@@ -1293,14 +1294,19 @@ function candyIsland(scene, template) {
   cyl(cream, 0, 0, 0, 6, 0.04, 1, 48)
   for (const side of [-1,1])
     box(0xffb6af, side*8, 0, side*6, 13, 0.024, 5)
-  const signs = []
+  const switches = []
   for (const [i, [px, py]] of pads.entries()) {
     const x = X(px), z = Z(py), r = padRadius / 20
     box(0xffb6af, 0, 0, z, gardenWidth, 0.038, 6)
     box(0xffb6af, x, 0, Math.sign(z)*(halfDepth+6)/2, 5, 0.018, halfDepth-6)
-    cyl(grape, x, 0.06, z, r+0.32, 0.12, 1, 40)
-    cyl(cream, x, 0.12, z, r+0.19, 0.06, 1, 40)
-    cyl(mint, x, 0.15, z, r, 0.1, 1, 40)
+    const base = part(new T.Group())
+    base.cyl(grape, 0, 0.06, 0, r+0.32, 0.12, 1, 40)
+    base.cyl(cream, 0, 0.12, 0, r+0.19, 0.06, 1, 40)
+    base.cyl(mint, 0, 0.15, 0, r, 0.1, 1, 40)
+    for (const w of [0.8, 3.8]) base.box(cream, 0, 0.21, 0, w, 0.03, 4.6-w)
+    const button = base.bake()
+    button.children[0].castShadow = false
+    button.position.set(x,0,z)
     const canvas = document.createElement('canvas')
     canvas.width = 256
     canvas.height = 80
@@ -1316,10 +1322,10 @@ function candyIsland(scene, template) {
     const map = new T.CanvasTexture(canvas)
     map.colorSpace = T.SRGBColorSpace
     const sign = new T.Sprite(new T.SpriteMaterial({ map }))
-    sign.position.set(x, 4.3, z)
+    sign.position.set(0, 4.3, 0)
     sign.scale.set(4, 1.25, 1)
-    signs.push(sign)
-    for (const w of [0.8, 3.8]) box(cream, x, 0.21, z, w, 0.03, 4.6-w)
+    button.add(sign)
+    switches.push(button)
   }
   for (const b of candyWalls) {
     const x = X(b.x), z = Z(b.y), w = b.w/10, d = b.d/10
@@ -1413,7 +1419,10 @@ function candyIsland(scene, template) {
   cyl(gold, 0, 5.8, 0, 0.18, 1.5)
   box(gold, 0.32, 5.45, 0, 0.89, 0.32, 0.32)
   const group = bake()
-  group.add(...keyRings, ...signs)
+  group.add(...keyRings, ...switches)
+  group.userData.placePads = positions => {
+    positions.forEach(([x,y],i) => switches[i].position.set(X(x),0,Z(y)))
+  }
   // Share geometry across seats so a full classroom costs one draw per body part.
   const seats = Array.from({ length: perFloor * 2 }, (_, i) => {
     const seat = new T.Object3D()
@@ -1666,7 +1675,7 @@ function town(scene) {
   }
   p.bake()
 }
-function museum(scene) {
+function museum(scene, showroom = false) {
   const p = part(scene),
     { box, cyl, ball } = p
   const navy = 0x253454,
@@ -1695,7 +1704,7 @@ function museum(scene) {
     for (let z = 1 - halfDepth; z < halfDepth; z += 2) {
       if (x > -32 && x < -20) continue
       const aisle = Math.abs(z) < 12 && x < 33
-      const color = x < -32 ? 0xdba671 : aisle ? 0xffefd8 : 0xe7e2d4
+      const color = showroom ? (aisle ? 0xcee9df : (x+z)%4 ? 0xffdeb1 : 0xffe9c8) : x < -32 ? 0xdba671 : aisle ? 0xffefd8 : 0xe7e2d4
       box(color, x, elevation(x) - 0.08, z, 1.989, 0.16, 1.989)
     }
   // A continuous sloping surface with transverse treads.
@@ -1823,7 +1832,7 @@ function museum(scene) {
       if (tall) {
         box(navy, x, base + 2.1, side, w * 0.9, 2, 0.14)
         sign(
-          'CAFE',
+          showroom ? 'HOME' : 'CAFE',
           x,
           base + 2.2,
           side + s * 0.09,
@@ -1857,7 +1866,7 @@ function museum(scene) {
     for (const k of [-1, 1]) box(paint, x + k * 4, y + 2.5, z, 0.36, 5, 1.6)
     const header = part(p.g)
     header.box(paint, x, y + 5, z, 9.5, 1.8, 1.71)
-    sign(h.name, x, y + 5, z - s * 0.88, 6, 1.63, s > 0 ? Math.PI : 0, header.g)
+    sign(showroom ? showroomNames[halls.indexOf(h)] : h.name, x, y + 5, z - s * 0.88, 6, 1.63, s > 0 ? Math.PI : 0, header.g)
     box(paint, x, y + 0.018, z, 7.8, 0.03, 4)
     header.box(milk, x, y + 7, z, 10, 0.35, 3)
     header.bake()
@@ -1903,7 +1912,7 @@ export function createWorld(canvas, send, sensitivity) {
   const plaza = new T.Group()
   scene.add(plaza)
   town(plaza)
-  let building, station, candy, garden, furnishings
+  let building, mall, showroom, station, candy, garden, furnishings
   // The town and plaza cast static shadows. Characters use contact shadows.
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
@@ -2122,10 +2131,14 @@ export function createWorld(canvas, send, sensitivity) {
     lastWidth = undefined
     const indoor = !!state?.indoor
     const orbital = !!state?.station
-    if (indoor && !orbital && !building) building = museum(scene)
+    if (building) building.visible = false
+    if (indoor && !orbital) {
+      if (state.mode === 'props') building = showroom ??= museum(scene, true)
+      else building = mall ??= museum(scene)
+      building.visible = true
+    }
     if (orbital && !station) station = spaceport(scene, part)
     if (station) station.visible = orbital
-    if (building) building.visible = indoor && !orbital
     const night = !!state?.festival
     if (night && !garden) garden = lanternGarden(scene)
     if (garden) garden.visible = night
@@ -2203,8 +2216,10 @@ export function createWorld(canvas, send, sensitivity) {
       burstStart = performance.now()
     }
     if (m.signal || m.choices?.[0] !== data?.choices?.[0]) releasePerform()
-    if (candy?.visible)
+    if (candy?.visible) {
       candy.userData.showCaptives(m.found)
+      candy.userData.placePads(m.pads ?? pads)
+    }
     const wasGhost = !!data?.ghost
     data = m
     if (wasGhost !== !!m.ghost) {
@@ -2465,7 +2480,7 @@ export function createWorld(canvas, send, sensitivity) {
         c.save()
         c.font = 'bold 12px sans-serif'
         c.textAlign = 'center'
-        for (const [i, [x, y]] of pads.entries()) {
+        for (const [i, [x, y]] of (data.pads ?? pads).entries()) {
           const u = 100 + X(x)*scale, v = 58 + Z(y)*scale
           c.fillStyle = '#26ffc5'
           c.beginPath()

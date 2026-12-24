@@ -109,12 +109,12 @@ $('#help').onclick = () => {
   show(`<h2>게임 방법</h2><div style="text-align:left">
  <p>① 선생님이 만든 방의 번호 6자리와 별명을 입력해요. 선생님도 같이 할 수 있어요. 술래보다 참가자가 한 명 이상 더 있어야 시작해요.</p>
  <p>② 게임 화면을 한 번 클릭한 뒤 마우스로 둘러봐요. Esc를 누르면 커서가 돌아와요. WASD나 방향키로 움직여요. 태블릿에서는 드래그로 둘러보고 왼쪽 스틱으로 움직여요. 달리기 버튼이나 Shift를 꾹 누르고 움직여요. 우주 정거장의 민트색 통로에서는 모두 1.5배 빨라져요. 걸을 때나 쉴 때 스태미나가 다시 차요.</p>
- <p>③ <b>빨간 탐정</b>은 제한 시간 안에 특별한 동작을 하는 노란 로봇을 찾아요. 중앙 조준선을 맞추고 클릭이나 스페이스바로 스캔해요. 키보드로는 J·L로 좌우, I·K로 위아래를 조준하고 F로 확대해요. 터치 화면에서는 스캔 버튼을 누른 채 조준하고 손을 떼면 스캔해요. 틀리면 5초 쉬어요. 마지막 15초에는 스캔 버튼이나 스페이스바를 길게 눌러 쉬지 않고 쏠 수 있어요.</p>
+ <p>③ 교실 대전에서 탐정은 처음 5초 동안 눈을 감고 기다려요. <b>빨간 탐정</b>은 제한 시간 안에 특별한 동작을 하는 노란 로봇을 찾아요. 중앙 조준선을 맞추고 클릭이나 스페이스바로 스캔해요. 키보드로는 J·L로 좌우, I·K로 위아래를 조준하고 F로 확대해요. 터치 화면에서는 스캔 버튼을 누른 채 조준하고 손을 떼면 스캔해요. 틀리면 5초 쉬어요. 마지막 15초에는 스캔 버튼이나 스페이스바를 길게 눌러 쉬지 않고 쏠 수 있어요.</p>
  <p>④ <b>숨는 친구</b>는 벽과 진열대를 이용해 숨을 수 있어요. 룰렛이 멈추면 로봇 두 대를 보고 하나를 골라요. 고른 동작은 계속 유지돼요. 경기 절반이 지나면 딱 한 번 다시 골라요. 고르지 않으면 첫 동작 때 1번으로 정해져요. E키나 동작 버튼을 누르는 동안 동작을 하며 게이지가 줄어요. 떼면 멈추고 게이지가 다시 차요. 꽉 차면 선택한 동작이 더 크고 길게 나와요. 친구 머리 위 민트색 ◆ 표시는 숨는 친구끼리만 보여요. 진정하기는 한 번만 10초, 당근은 3초씩 늦춰요.</p>
  <p><b>하드 모드</b>에서는 시작과 중간에 각각 80% 확률로 웃긴 소품 동작이 하나 나와요. 두 카드를 보고 골라요!</p>
- <p><b>물건 변신</b> 카드를 고르면 바로 변신해요. 버튼을 떼도 다음 카드를 고를 때까지 그대로예요. 동작 버튼을 꾹 눌러 몸을 흔들면 게이지가 내려가요. 주변 가구 옆에 멈추면 같은 방향을 바라봐요. 진짜 물건에도 조준선이 반응하니 탐정은 움직임을 잘 살펴보세요!</p>
+ <p><b>소품 모드</b>에서는 소품 백화점에 숨어요. 물건 카드를 고르면 바로 변신해요. 버튼을 떼도 다음 카드를 고를 때까지 그대로예요. 동작 버튼을 꾹 눌러 몸을 흔들면 게이지가 내려가요. 주변 가구 옆에 멈추면 같은 방향을 바라봐요. 진짜 물건에도 조준선이 반응하니 탐정은 움직임을 잘 살펴보세요!</p>
  <p>⑤ <b>토끼 점프 미션</b> 신호음이 울리면 주민들이 귀를 쫑긋 세우고 한 번 뛰어요. 숨는 친구는 5초 안에 점프 버튼이나 R을 한 번 눌러요. 혼자 뛰지 않으면 탐정의 눈에 띌 수 있어요!</p>
- <p>구출 작전에서는 캔디섬 중앙 감옥 양쪽의 민트색 탈출 버튼 A·B 중 하나를 5초 동안 밟아요. 먼저 잡힌 친구 한 명이 풀려나고 4초간 보호받아요.</p>
+ <p>구출 작전에서는 민트색 탈출 버튼 A·B 중 하나를 5초 동안 밟아요. 혼자 남으면 3초면 돼요! 탐정이 버튼 7m 안에 머물면 8초 뒤에 경고가 뜨고 12초가 되면 버튼이 옮겨져요. 구출 중인 버튼은 그대로 있어요. 먼저 잡힌 친구 한 명이 풀려나고 4초간 보호받아요.</p>
  <p>감염 술래잡기에서는 잡히면 빨간 탐정으로 변해요. 5초 뒤부터 친구를 찾아요!</p>
  <p>잡히면 유령으로 자유롭게 구경해요. ◀ ▶로 친구를 바꾸고, 이동하면 자유 비행으로 돌아와요. 구출되면 다시 참가해요.</p>
  <p>⑥ 모두 찾으면 탐정 승리! 한 명이라도 남으면 숨는 친구들이 이겨요.</p></div>
@@ -153,7 +153,7 @@ $('#solo').onclick = () => {
       <button data-level="hard" aria-pressed="false">하드 모드</button>
     </div>
     <p id="practiceTip" aria-live="polite"></p>
-    <div class="stack"><button class="gold" id="museum">별빛 쇼핑몰 · 실내 탐험</button><button id="station">우주 정거장 · 가속 통로</button><button id="festival">달빛 등불축제 · 연꽃다리</button><button id="tutorial">구름마을 광장 · 튜토리얼</button></div>`)
+    <div class="stack"><button class="gold" id="museum">별빛 쇼핑몰 · 실내 탐험</button><button id="station">우주 정거장 · 가속 통로</button><button id="festival">달빛 등불축제 · 연꽃다리</button><button id="tutorial">구름마을 광장 · 튜토리얼</button><button id="props">소품 모드 · 소품 백화점</button></div>`)
   let role, difficulty = 'normal'
   const levels = content.querySelectorAll('[data-level]')
   const choices = content.querySelectorAll('[data-role]')
@@ -181,7 +181,7 @@ $('#solo').onclick = () => {
       select(role)
       cue('tap')
     }
-  for (const map of ['tutorial', 'festival', 'station', 'museum'])
+  for (const map of ['tutorial', 'festival', 'station', 'museum', 'props'])
     $('#' + map).onclick = () => connect({ cmd: 'solo', role, map, difficulty })
 }
 function send(cmd, extra = {}) {
@@ -383,6 +383,7 @@ function teacherLobby() {
   } = state
   const count = people.length + Number(teacherPlays)
   const rescue = state.mode === 'rescue'
+  const props = state.mode === 'props'
   const ready = count >= state.hunterCount + (rescue ? 2 : 1) && people.every((q) => q.online)
   for (const button of document.querySelectorAll('#teacherMode button')) {
     const play = button.id === 'participate'
@@ -418,7 +419,8 @@ function teacherLobby() {
         '명'
   if (rescue) $('#status').textContent = count < state.hunterCount + 2
     ? '술래 외에 숨는 친구가 2명 이상 필요해요.'
-    : '탈출 버튼 A나 B를 5초간 밟아 한 명씩 구출해요!'
+    : '구출은 5초, 마지막 한 명은 3초! 버튼을 지키면 위치가 바뀌어요.'
+  if (props && ready) $('#status').textContent = '물건 126개 사이에 숨어요! 시작과 중반에 변신을 골라요.'
   if ($('#joined')) $('#joined').textContent = names.length + '명 입장'
   function options(id, pairs, value) {
     const sel = $('#' + id)
@@ -431,15 +433,16 @@ function teacherLobby() {
   }
   options(
     'map',
-    rescue ? [['island', '캔디섬 · 구출 전용']] : [
+    props ? [['props','소품 백화점 · 변신 전용']] : rescue ? [['island', '캔디섬 · 구출 전용']] : [
       ['museum', '별빛 쇼핑몰'],
       ['station', '우주 정거장'],
       ['festival', '달빛 등불축제'],
       ['tutorial', '구름마을 광장'],
     ],
-    rescue ? 'island' : state.festival ? 'festival' : state.station ? 'station' : indoor ? 'museum' : 'tutorial',
+    props ? 'props' : rescue ? 'island' : state.festival ? 'festival' : state.station ? 'station' : indoor ? 'museum' : 'tutorial',
   )
-  $('#map').disabled = rescue
+  $('#map').disabled = rescue || props
+  $('#difficulty').closest('label').hidden = props
   options(
     'limit',
     Array.from({ length: 31 - Math.max(2, names.length) }, (_, i) => [
@@ -454,7 +457,7 @@ function teacherLobby() {
     duration,
   )
   options('difficulty', [['normal', '일반'], ['hard', '하드 · 소품 동작 80%']], state.difficulty)
-  options('mode', [['classic', '기본 숨바꼭질'], ['infection', '감염 술래잡기'], ['rescue', '구출 작전']], state.mode)
+  options('mode', [['classic', '기본 숨바꼭질'], ['infection', '감염 술래잡기'], ['rescue', '구출 작전'], ['props', '소품 모드']], state.mode)
   options(
     'hunterCount',
     (state.mode === 'infection' ? [1, 2] : [1, 2, 3, 4, 5]).map((n) => [n, n + '명']),
@@ -513,8 +516,8 @@ function render() {
   if (phase === 'lobby') {
     if (host) teacherPanel(out)
     else
-      room.innerHTML = `<section class="panel stack"><div>${state.mode === 'infection' ? '감염 술래잡기 · 잡히면 5초 뒤 술래가 돼요!<br>' : ''}${state.mode === 'rescue' ? '구출 작전 · 캔디섬' : state.festival ? '달빛 등불축제' : state.station ? '우주 정거장' : state.indoor ? '별빛 쇼핑몰' : '구름마을 광장'} · ${durationLabel(state.duration)} · 술래 ${state.hunterCount}명</div><div id="code">${code}</div>
- ${state.difficulty === 'hard' ? '<strong>하드 모드 · 웃긴 소품 동작이 자주 나와요!</strong>' : ''}
+      room.innerHTML = `<section class="panel stack"><div>${state.mode === 'infection' ? '감염 술래잡기 · 잡히면 5초 뒤 술래가 돼요!<br>' : ''}${state.mode === 'props' ? '소품 모드 · 소품 백화점' : state.mode === 'rescue' ? '구출 작전 · 캔디섬' : state.festival ? '달빛 등불축제' : state.station ? '우주 정거장' : state.indoor ? '별빛 쇼핑몰' : '구름마을 광장'} · ${durationLabel(state.duration)} · 술래 ${state.hunterCount}명</div><div id="code">${code}</div>
+ ${state.mode !== 'props' && state.difficulty === 'hard' ? '<strong>하드 모드 · 웃긴 소품 동작이 자주 나와요!</strong>' : ''}
  <div>${state.teacherPlays ? '선생님도 함께해요!' : '선생님은 관전해요.'}</div>
  <div>참가한 친구 · ${names.length} / ${state.limit}</div><div class="list">${names.map((n) => '<span>' + n + '</span>').join('')}</div>
  <p>선생님이 시작할 때까지 기다려 주세요.</p>${out}</section>`
@@ -545,6 +548,7 @@ function render() {
             ? '연습 · 숨는 친구'
             : '숨는 친구'
     room.innerHTML = `<section id="arena">
+      ${state.blind ? '<div id="headStart"><div>친구들이 숨고 있어요<strong>5</strong>잠시 후 탐정 출발!</div></div>' : ''}
       <div class="hud"><strong>${label}</strong> <span id="area"></span><div id="count"></div></div>
       <div id="time"></div>
       ${role !== 'watch' ? '<button id="run" aria-label="달리기" aria-keyshortcuts="Shift" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h6l6 8-6 8H2l6-8zm10 0h5l6 8-6 8h-5l6-8z"/></svg><span></span><meter id="stamina" aria-label="스태미나" max="100" value="100"></meter></button>' : ''}
@@ -634,6 +638,12 @@ function updateReels(acting, freePractice) {
 }
 function update() {
   if (!$('#arena') || !state) return
+  const curtain = $('#headStart')
+  if (frame.blind) {
+    if (curtain) curtain.querySelector('strong').textContent = frame.blind
+    return
+  }
+  curtain?.remove()
   world.frame(frame)
   const [, x, y] = frame.actors.find((a) => a[0] === state.me) ?? frame.hunter
   $('#area').textContent = state.mode === 'rescue'
@@ -641,7 +651,7 @@ function update() {
     : state.festival
     ? festivalArea(x, y)
     : state.indoor
-    ? state.station ? stationArea((x - 400) / 20, (y - 274) / 20) : area(x, y)
+    ? state.station ? stationArea((x - 400) / 20, (y - 274) / 20) : area(x, y, state.mode === 'props')
     : x < 0
       ? '서쪽 정원'
       : x > 800
@@ -731,7 +741,7 @@ function update() {
     if (frame.ghost) $('#area').textContent = ''
     info = alive ? '' : '◀ ▶ 친구 보기 · 이동하면 자유 비행'
     if (freePractice && !state.station) info = '자유 연습 · 술래와 시간 제한이 없어요.'
-    if (self?.[7]) info = '변신 중 · 동작을 꾹 눌러 흔들어요!'
+    if (self?.[7]) info = frame.locked ? '변신 중 · 동작을 꾹 눌러 흔들어요!' : '변신할 물건을 골라요!'
     const bunnyJump = $('#bunnyJump')
     bunnyJump.hidden = !alive || !frame.signal
     if (!bunnyJump.hidden)
@@ -755,12 +765,16 @@ function update() {
   if (state.mode === 'rescue' && state.role === 'hide') {
     if (!frame.actors.some(([id]) => id === state.me)) info = '구출 대기 중 · ◀ ▶ 친구 보기 · 이동하면 자유 비행'
     else if (frame.safe) info = '구출 성공! 보호 중 · ' + frame.safe + '초'
-    else if (frame.rescueProgress != null) info = '버튼 위에서 기다려요 · 구출 ' + frame.rescueProgress + '%'
-    else if (frame.found) info = '지도 속 탈출 버튼 A나 B를 5초간 밟아 친구를 구출해요!'
+    else if (frame.rescueProgress != null) info = '구출 ' + frame.rescueProgress + '% · ' + frame.rescueSeconds + '초간 밟아요!'
+    else if (frame.found) info = frame.rescueSeconds === 3
+      ? '마지막 한 명! A나 B를 3초간 밟아요!'
+      : '지도 속 탈출 버튼 A나 B를 5초간 밟아 친구를 구출해요!'
   }
   if (frame.ghost && !touchInput)
     $('#lookHint').textContent = '[ ] 친구 전환 · Q/E 높이'
-  const message = frame.signal && !frame.ghost
+  const message = frame.padWarning
+    ? '버튼 ' + frame.padWarning.label + '에서 멀어져요! ' + frame.padWarning.seconds + '초 뒤 버튼 이동'
+    : frame.signal && !frame.ghost
     ? $('#bunnyJump') && !$('#bunnyJump').hidden
       ? ''
       : '토끼 점프 신호 · ' + frame.signal + '초'
