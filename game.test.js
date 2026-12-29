@@ -235,6 +235,21 @@ test('a full class gets one detective, 29 runners and a spectator host', async (
   assert.equal(full.role, 'find')
   assert.equal(full.roster.length, 30)
   assert.equal((await host.next('frame')).total, 30)
+  host.send('stop')
+  await host.next('room', m => m.phase === 'end')
+  host.send('again')
+  await host.next('room', m => m.phase === 'lobby')
+  host.send('settings', {key:'mode', value:'props'})
+  await host.next('room', m => m.mode === 'props')
+  host.send('start')
+  const store = await host.next('room', m => m.phase === 'play')
+  const {actors} = await students[0].next('frame', m => m.hiding > 0)
+  assert.equal(actors.length,30)
+  assert.equal(store.furniture.length+actors.length,212)
+  for (const [,x,y,,,,,form] of actors) {
+    assert.ok(store.furniture.some(b=>b.form===form && Math.hypot(x-b.x,y-b.y)<100))
+    assert.ok(reachableStore(store.furniture)({x,y}))
+  }
 })
 
 test('scan hits nearest visible robot and respects cover, pitch and distance', () => {
@@ -1263,11 +1278,13 @@ test('themed prop displays have reachable hiding places with two local matching 
     const furniture = furnish(map,vacancies)
     assert.equal(vacancies.length,44)
     assert.equal(furniture.length,176)
-    assert.equal(disguises.length,20)
+    assert.equal(disguises.length,22)
     for(const form of disguises)
       assert.ok(furniture.filter(b=>b.form===form).length>=3,form)
-    const reachable=reachableStore(furniture)
-    for (const spot of vacancies) {
+    // Even with all the other hiding spots filled, each starter can escape.
+    const filled=vacancies.map(b=>({...b,w:18,d:18}))
+    for (const [index,spot] of vacancies.entries()) {
+      const reachable=reachableStore([...furniture,...filled.filter((_,i)=>i!==index)])
       const {x,y,angle}=spot
       assert.ok(reachable(spot),JSON.stringify(spot))
       const a={...map,x,y,propMode:true,furniture}
@@ -1287,6 +1304,20 @@ test('themed prop displays have reachable hiding places with two local matching 
       for(const other of all.slice(i+1))
         assert.ok(Math.max(Math.abs(b.x-other.x),Math.abs(b.y-other.y))>=40)
     }
+  }
+})
+
+test('all prop forms and their copies have identical scan footprints',()=>{
+  const hunter={x:376,y:480,indoor:true}
+  for (const form of disguises) {
+    const item={x:400,y:380,form}
+    const actor={...item,special:true}
+    const real=scan({...hunter,furniture:[item]},[],0,0.3)
+    const copy=scan(hunter,[actor],0,0.3)
+    assert.equal(real.target,item,form)
+    assert.equal(copy.target,actor,form)
+    assert.equal(real.y,copy.y)
+    assert.equal(real.height,copy.height)
   }
 })
 
@@ -1383,7 +1414,7 @@ test('prop rooms share a showroom, preserve it on resume and restore prior setti
   assert.ok(store.indoor && !store.station && !store.festival)
   host.send('start')
   const shop = await host.next('room',m=>m.phase==='play')
-  assert.equal(shop.furniture.length,176)
+  assert.equal(shop.furniture.length,211)
   const first = await student.next('frame')
   assert.equal(first.actors.length,1)
   assert.ok(first.choices.every(m=>disguises.includes(m)))

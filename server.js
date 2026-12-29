@@ -1,5 +1,5 @@
 import { speedFactor, fieldWidth, fieldDepth } from './public/station.js'
-import { fullyOccluded, clearance, inside, halfWidth, halfDepth } from './public/museum.js'
+import { furnitureSites, fullyOccluded, clearance, inside, halfWidth, halfDepth } from './public/museum.js'
 import {
   constrain, moveBody, rescueHoldMs,
   scan,
@@ -185,7 +185,7 @@ function leave(p, kicked = false) {
 // open approach from the front. Tall pieces screen the back and sides.
 const displays = {
   reading: [
-    ['bookshelf',-10,-48], ['armchair',-48,3,0.55], ['lamp',43,-35], ['mug',-39,47],
+    ['bookshelf',-10,-48], ['armchair',-48,3,0.55], ['lamp',43,-35], ['teaTable',-39,47],
   ],
   study: [
     ['bookshelf',-41,-39], ['pencil',9,-51], ['backpack',49,-12,-0.35],
@@ -195,7 +195,7 @@ const displays = {
     ['armchair',-50,4,0.6], ['lamp',-33,-43], ['armchair',27,-48,-0.3], ['stool',48,1],
   ],
   cafe: [
-    ['sundae',-44,-27], ['stool',12,-43], ['mug',53,-17], ['stool',-45,23],
+    ['sundae',-44,-27], ['stool',12,-43], ['teaTable',53,-17], ['stool',-45,23],
   ],
   garden: [
     ['planter',-43,-34], ['cactus',4,-48], ['planter',49,-14], ['cactus',-49,14],
@@ -217,31 +217,13 @@ const displays = {
     ['armchair',-50,18,2.6], ['radio',49,13],
   ],
   home: [
-    ['dresser',-27,-45], ['clock',23,-47], ['lamp',48,-3], ['giftbox',-44,4],
+    ['dresser',-27,-45], ['bedside',23,-47], ['lamp',48,-3], ['giftbox',-44,4],
   ],
   nursery: [
     ['dresser',-46,-31,Math.PI/2], ['toycar',-46,17], ['rubberduck',4,-48], ['giftbox',49,-20],
   ],
 }
 
-// Metres, quarter turns and a vignette. Face into an aisle or a shop entrance.
-// The two ramps and main east-west corridor stay clear.
-const furnitureSites = [
-  [-58,-33,0,'reading'], [-45,-35.2,0,'study'], [-56,-24,1,'study'],
-  [-36.2,5,2,'reading'], [-37,-22,0,'lounge'],
-  [-57,33,2,'garden'], [-44,34,2,'cafe'], [-54,25,1,'cafe'], [-37,29,3,'garden'],
-  [-14,-34,0,'travel'], [-1,-33,3,'bath'], [-7,-30,0,'travel'],
-  [12,-34,0,'music'], [24,-33,3,'cinema'], [25,-23,3,'music'],
-  [39,-34,0,'play'], [54,-34,0,'nursery'], [54,-24,3,'play'],
-  [37,-17,1,'study'], [52,-14,0,'nursery'],
-  [-13,34,2,'cinema'], [-2,33,2,'lounge'], [8,34,2,'home'],
-  [21,33,2,'bath'], [28,26,3,'home'], [28,19,3,'bath'],
-  [40,34,2,'garden'], [54,34,2,'cafe'], [54,25,3,'garden'], [39,21,1,'garden'],
-  [-57,-10,1,'reading'], [-45,-6,0,'travel'], [-57,6,1,'lounge'],
-  [-10,-4,0,'play'], [0,-10,0,'home'], [15,-6,0,'music'], [24,-7,3,'travel'],
-  [42,-4,0,'cinema'], [55,-3,3,'nursery'], [53,7,3,'cafe'],
-  [-11,12,2,'lounge'], [11,6,2,'study'], [23,9,2,'bath'], [34,9,2,'home'],
-]
 export function furnish(room, vacancies = []) {
   if (room.mode !== 'props') return []
   const furniture = []
@@ -360,6 +342,19 @@ function lockChoice(a) {
   a.form = disguises.includes(a.chosen) ? a.chosen : null
 }
 
+function displayFacing(a) {
+  let best = Infinity, angle = a.angle
+  for (const b of a.furniture) {
+    const dist = Math.hypot(a.x-b.x, a.y-b.y)
+    const score = dist + (b.form === a.form ? 0 : 48)
+    if (dist < 85 && score < best) {
+      best = score
+      angle = b.angle
+    }
+  }
+  return angle
+}
+
 export function deal(a, midpoint = false, roll = randomInt, sizeRoll = randomInt) {
   if (a.propMode) {
     const pool = disguises.filter(m => m !== a.form && !a.choices?.includes(m))
@@ -367,8 +362,11 @@ export function deal(a, midpoint = false, roll = randomInt, sizeRoll = randomInt
     const nearby = [...new Set((a.furniture ?? [])
       .filter(b => Math.hypot(a.x-b.x,a.y-b.y) < 100 && pool.includes(b.form))
       .map(b => b.form))]
-    const first = pick(nearby.length ? nearby : pool)
-    const alternatives = nearby.length > 1 ? nearby : pool
+    // Prefer smaller pieces, but keep oversized copies available occasionally.
+    const accents = nearby.filter(m => !['tv','pencil','sundae','brush'].includes(m))
+    const local = accents.length >= 2 && randomInt(5) !== 0 ? accents : nearby
+    const first = pick(local.length ? local : pool)
+    const alternatives = local.length > 1 ? local : pool
     a.choices = [first, pick(alternatives.filter(m => m !== first))]
     a.chosen = first
     a.form ??= first
@@ -430,7 +428,7 @@ function start(r) {
   const propMode = r.mode === 'props'
   const vacancies = []
   r.furniture = propMode ? furnish(r, vacancies) : undefined
-  const occupied = [...(r.furniture ?? [])]
+  const occupied = [...(r.furniture ?? []), ...vacancies]
   for (const [i, p] of r.detectives.entries()) {
     const { x, y } = rescue
       ? { x: [400, -440, 1240, -220, 1020][i], y: [490, 514, 34, -206, 754][i] }
@@ -492,7 +490,7 @@ function start(r) {
       auto: true,
     }
     if (propMode) {
-      const safe = vacancies.filter(b => occupied.every(o => Math.hypot(b.x-o.x,b.y-o.y) >= 40))
+      const safe = vacancies.filter(b => occupied.every(o => o === b || Math.hypot(b.x-o.x,b.y-o.y) >= 40))
       const slot = pick(safe)
       vacancies.splice(vacancies.indexOf(slot),1)
       Object.assign(a, slot, {indoor:true, propMode, displayAngle:slot.angle})
@@ -508,6 +506,17 @@ function start(r) {
     if (!propMode) target(a)
     return a
   })
+  // Fill most unused slots while leaving eight places for players changing rooms.
+  // Pick decoys with the exact same rules as the players they stand in for.
+  if (propMode) {
+    for (let i = 0; i < 8; i++) vacancies.splice(randomInt(vacancies.length), 1)
+    const extras = vacancies.map(slot => {
+      const copy = {...slot, furniture:r.furniture, propMode:true}
+      deal(copy)
+      return {...slot, form:copy.form, angle:displayFacing(copy), w:18, d:18}
+    })
+    r.furniture.push(...extras)
+  }
   for (const p of hidden) {
     const a = r.actors[spots.splice(randomInt(spots.length), 1)[0]]
     a.hard = r.difficulty === 'hard'
@@ -746,17 +755,7 @@ export function tick(r, now) {
       a.angle = Math.atan2(dx, dy)
       constrain(a)
     }
-    if (a.form && !a.walk && a.furniture) {
-      let best = Infinity
-      for (const b of a.furniture) {
-        const dist = Math.hypot(a.x-b.x, a.y-b.y)
-        const score = dist + (b.form === a.form ? 0 : 40)
-        if (dist < 65 && score < best) {
-          best = score
-          a.angle = b.angle
-        }
-      }
-    }
+    if (a.form && !a.walk && a.furniture) a.angle = displayFacing(a)
     if (a.propMode || a.size) continue
     if (a.carrot && Math.hypot(a.x - a.carrot[0], a.y - a.carrot[1]) < 33) {
       a.clue += 3000
@@ -792,7 +791,7 @@ export function tick(r, now) {
       Math.round(a.x),
       Math.round(a.y),
       a.until > now ? a.action : a.gait,
-      Number((a.angle || 0).toFixed(2)),
+      a.form ? a.angle ?? 0 : Number((a.angle || 0).toFixed(2)),
       // An observer can first see a gesture halfway through it.
       ...(a.until > now || a.form || a.size ? [a.until > now ? now - a.actionStart : 0, a.until > now && a.big] : []),
       ...(a.size ? [null, a.size] : a.form ? [a.form] : []),

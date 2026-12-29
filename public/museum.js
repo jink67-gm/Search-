@@ -101,6 +101,24 @@ for (const [x, z] of [
   [-47, 5],
 ])
   fixture(x, z, 1.9, 1.9, night, 'pier')
+// Metres, quarter turns and a vignette. Face into an aisle or a shop entrance.
+// The two ramps and main east-west corridor stay clear.
+export const furnitureSites = [
+  [-58,-33,0,'reading'], [-45,-35.2,0,'study'], [-56,-24,1,'study'],
+  [-36.2,5,2,'reading'], [-37,-22,0,'lounge'],
+  [-57,33,2,'garden'], [-44,34,2,'cafe'], [-54,25,1,'cafe'], [-37,29,3,'garden'],
+  [-14,-34,0,'travel'], [-1,-33,3,'bath'], [-7,-30,0,'travel'],
+  [12,-34,0,'music'], [24,-33,3,'cinema'], [25,-23,3,'music'],
+  [39,-34,0,'play'], [54,-34,0,'nursery'], [54,-24,3,'play'],
+  [37,-17,1,'study'], [52,-14,0,'nursery'],
+  [-13,34,2,'cinema'], [-2,33,2,'lounge'], [8,34,2,'home'],
+  [21,33,2,'bath'], [28,26,3,'home'], [28,19,3,'bath'],
+  [40,34,2,'garden'], [54,34,2,'cafe'], [54,25,3,'garden'], [39,21,1,'garden'],
+  [-57,-10,1,'reading'], [-45,-6,0,'travel'], [-57,6,1,'lounge'],
+  [-10,-4,0,'play'], [0,-10,0,'home'], [15,-6,0,'music'], [24,-7,3,'travel'],
+  [42,-4,0,'cinema'], [55,-3,3,'nursery'], [53,7,3,'cafe'],
+  [-11,12,2,'lounge'], [11,6,2,'study'], [23,9,2,'bath'], [34,9,2,'home'],
+]
 export const showroomNames = ['책과 문구','가든 카페','여행 준비','소리와 영상','장난감 나라','거실 가구','생활 소품','초록 정원']
 export function area(x, y, showroom = false) {
   const u = (x - 400) / 20,

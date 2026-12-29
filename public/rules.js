@@ -117,6 +117,8 @@ const forms = {
   planter: '화분 변신',
   suitcase: '여행 가방 변신',
   radio: '라디오 변신',
+  teaTable: '찻잔 테이블 변신',
+  bedside: '시계 협탁 변신',
   mug: '미니 머그컵 변신',
   toycar: '장난감 자동차 변신',
   giftbox: '꼬마 선물 변신',
@@ -136,7 +138,7 @@ export const disguises = Object.keys(forms)
 export const sizeScales = { grow: 1.5, shrink: 0.6 }
 export const sizeMotions = Object.keys(sizeScales)
 export const formHeight = {
-  lamp: 3.77, tv: 2.48, speaker: 2.78, cactus: 3.21,
+  teaTable: 1.86, bedside: 2.32, lamp: 3.77, tv: 2.48, speaker: 2.78, cactus: 3.21,
   rubberduck: 1.34, stool: 1.33, clock: 1.66, backpack: 1.78,
   armchair: 2.1, dresser: 2.22, bookshelf: 2.5, planter: 2.7, suitcase: 2.45, radio: 2.08,
   mug: 0.75, toycar: 0.7, giftbox: 1.12, pencil: 5, sundae: 4.6, brush: 4.9,

@@ -1,7 +1,7 @@
 import { moon as gardenPlan, candy as candyPlan, plaza as townPlan } from './layout.js'
 import { spaceport } from './spaceport.js'
 import { stationWalls, lanes } from './station.js'
-import { showroomNames, elevation, walls, halls, clearance, visible, halfWidth, halfDepth } from './museum.js'
+import { furnitureSites, showroomNames, elevation, walls, halls, clearance, visible, halfWidth, halfDepth } from './museum.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from './rounded.js'
 import {
@@ -439,7 +439,7 @@ function propFor(model, move, ease) {
 
 // Furniture shares the robot's origin, shadow, collision and scan target.
 function makeDisguise(kind) {
-  const {box, ball, cyl, bake} = part(new T.Group())
+  const {box, ball, cyl, bake, fitSection} = part(new T.Group())
   const wood = 0x9e5032, oak = 0xe39754, teal = 0x008788, coral = 0xe44a58
   if (['armchair','dresser','bookshelf'].includes(kind))
     for (const x of [-0.65,0.65]) for (const z of [-0.4,0.4])
@@ -567,6 +567,7 @@ function makeDisguise(kind) {
       cyl(0xec7189,0,1.13,0,0.73,0.26,0.95,24)
       ball(0xec7189,0,1.24,0,0.69,0.09,0.69,16)
       break
+    case 'bedside':
     case 'clock':
       for(const k of [-1,1]) {
         box(dark,k*0.39,0.17,0,0.12,0.39,0.22).z=k*0.42
@@ -578,6 +579,17 @@ function makeDisguise(kind) {
       box(dark,-0.11,0.88,0.33,0.07,0.32,0.04).z=0.94
       box(dark,0.14,0.94,0.34,0.067,0.44,0.04).z=-0.78
       ball(gold,0,0.8,0.37,0.07)
+      if (kind === 'bedside') {
+        fitSection(0,0.58,1.36)
+        for (const x of [-0.61,0.61]) for (const z of [-0.42,0.42])
+          cyl(wood,x,0.23,z,0.07,0.46)
+        box(wood,0,0.81,0,1.48,0.96,1.12,0.055)
+        box(oak,0,1.29,0,1.61,0.14,1.21,0.04)
+        for(const y of [0.58,1.01]) {
+          box(0xf6c78a,0,y,0.56,1.36,0.38,0.08,0.04)
+          ball(gold,0,y,0.65,0.068)
+        }
+      }
       break
     case 'backpack':
       box(dark,0,1.58,0,0.55,0.39,0.16,0.08)
@@ -591,6 +603,7 @@ function makeDisguise(kind) {
       box(gold,0.31,0.58,0.6,0.08,0.17,0.03)
       box(cream,0,1.17,0.38,0.29,0.29,0.06,0.03).z=Math.PI/4
       break
+    case 'teaTable':
     case 'mug':
       cyl(0x23c4b4,0,0.35,0,0.36,0.7,1.16)
       cyl(cream,0,0.71,0,0.42,0.07)
@@ -601,6 +614,18 @@ function makeDisguise(kind) {
       }
       for (const x of [-0.14,0.14]) ball(dark,x,0.42,0.37,0.045)
       ball(gold,0,0.33,0.39,0.09,0.045,0.04)
+      if (kind === 'teaTable') {
+        fitSection(0,0.69,1.34)
+        cyl(cream,0,1.3,0,0.44,0.08)
+        cyl(oak,0,1.18,0,0.94,0.16,1,24)
+        cyl(wood,0,1.09,0,0.88,0.09,1,24)
+        cyl(wood,0,0.6,0,0.17,1,0.75)
+        cyl(wood,0,0.1,0,0.52,0.2,0.68)
+        for (const z of [-0.12,0.17]) {
+          cyl(0xc7813d,-0.61,1.3,z,0.14,0.08)
+          for(const x of [-0.66,-0.56]) ball(0x663324,x,1.34,z,0.023)
+        }
+      }
       break
     case 'toycar':
       box(coral,0,0.32,0,1.35,0.32,0.77,0.12)
@@ -667,6 +692,12 @@ function makeDisguise(kind) {
 
 // Render the same geometry and contact shadow for scenery and transformed robots.
 // Batch the scenery so all objects need one draw call per shape plus shadows.
+// Ground contact uses the same footprint for a real item and its living copy.
+const shadowSize = {
+  mug: 0.55, clock: 0.7, rubberduck: 0.72, giftbox: 0.66, toycar: 0.77,
+  backpack: 0.81, pencil: 0.75, brush: 0.49, sundae: 0.43, teaTable: 0.72,
+  planter: 0.72, lamp: 0.74, cactus: 0.7, armchair: 1.17, bookshelf: 1.09,
+}
 function furnishedRoom(state) {
   const group = new T.Group()
   function batch(source, items) {
@@ -674,7 +705,8 @@ function furnishedRoom(state) {
     mesh.receiveShadow = source.receiveShadow
     const transform = new T.Object3D()
     source.updateMatrix()
-    items.forEach(({x,y,angle},i) => {
+    items.forEach(({x,y,angle,form},i) => {
+      if (source === blob) transform.scale.set(shadowSize[form] ?? 1,1,shadowSize[form] ?? 1)
       const floor = state.indoor && !state.station ? elevation(X(x)) : 0
       transform.position.set(X(x),floor,Z(y))
       transform.rotation.y = angle
@@ -701,6 +733,7 @@ function showDisguise(model, form) {
     model.remove(model.disguise)
     model.disguise = null
   }
+  model.children[0].scale.setScalar(shadowSize[form] ?? 1)
   model.children[1].visible = !form
   if (!form) return
   propFor(model, null, 0)
@@ -1901,6 +1934,80 @@ function town(scene) {
   }
   p.bake()
 }
+// Soft furnishings sit below contact shadows. Only the existing walls support
+// the panelling and wall art, keeping paths and scan sightlines unchanged.
+function dressShowroom({box,ball,cyl}) {
+  const timber = 0x995831, linen = 0xffedc3
+  const palette = {
+    reading:0x217a77, study:0x6481a0, lounge:0x389796, garden:0x85b767,
+    travel:0x3f6f9a, play:0xeb9056, nursery:0xf38c87, cinema:0x675480,
+    home:0xb36d48, bath:0x46a6b5, cafe:0xdda456, music:0x37558b,
+  }
+  for (const [x,z,turn,theme] of furnitureSites) {
+    const floor=elevation(x), tint=palette[theme]
+    if (['garden','cafe','play','lounge'].includes(theme)) {
+      for (const [i,r] of [3.62,3.43,3.31].entries())
+        cyl(i===1 ? linen : tint,x,floor+0.003+i*0.004,z,r,0.005,1,40)
+      for (let k=0;k<20;k++) {
+        const a=k*Math.PI/10
+        box(linen,x+3.05*Math.sin(a),floor+0.016,z+3.05*Math.cos(a),0.17,0.004,0.17).y=a+0.785
+      }
+    } else if (theme!=='travel' && theme!=='bath') {
+      const w=turn%2 ? 6.6 : 7.25, d=turn%2 ? 7.25 : 6.6
+      box(tint,x,floor+0.005,z,w,0.01,d)
+      for (const side of [-1,1]) {
+        for (const inset of [0.2,0.38]) {
+          box(linen,x+side*(w/2-inset),floor+0.013,z,0.065,0.004,d-0.3)
+          box(linen,x,floor+0.013,z+side*(d/2-inset),w-0.3,0.004,0.065)
+        }
+        for(let k=-8;k<=8;k++)
+          box(linen,x+k*0.36,floor+0.004,z+side*(d/2+0.09),0.13,0.007,0.19)
+      }
+    }
+    if (['reading','lounge','cafe','music','home'].includes(theme)) {
+      const low=floor+5.85
+      cyl(dark,x,(low+13)/2,z,0.034,13-low)
+      cyl(tint,x,low+0.3,z,0.96,0.7,0.37,18)
+      cyl(linen,x,low-0.06,z,0.97,0.08)
+      ball(0xffdc87,x,low-0.1,z,0.38,0.24,0.38)
+    }
+  }
+  // A different shopfront colour, framed landscape and stocked shelves in each bay.
+  for (const {left,right,side,paint} of halls) {
+    const width=right-left, mid=(left+right)/2, base=elevation(mid)
+    const back=side*39.5
+    box(paint,mid,base+3.48,back,width,6.96,0.12)
+    box(timber,mid,base+1.02,back-side*0.09,width,2.04,0.12)
+    for(let k=0.6;k<width;k+=1.2)
+      box(0xc28351,left+k,base+1.04,back-side*0.16,0.1,2.08,0.08)
+    for(const y of [0.24,2.06,6.88])
+      box(linen,mid,base+y,back-side*0.18,width,0.14,0.2)
+    const bays=Math.floor(width/7)
+    for(let i=0;i<bays;i++) {
+      const x=left+(i+0.5)*width/bays
+      const y=base+4.33
+      if (i%2===0) {
+        box(timber,x,y,back-side*0.15,5.7,3.62,0.2)
+        box(linen,x,y,back-side*0.26,5.48,3.41,0.05)
+        box(0x9ce1ed,x,y,back-side*0.3,5.16,3.1,0.05)
+        cyl(0xffdf6a,x+side*1.32,y+0.62,back-side*0.35,0.56,0.04,1,24).x=Math.PI/2
+        for (const k of [-1,0,1])
+          ball(k ? 0x519892 : 0x82bd86,x+k*1.25,y-0.92,back-side*(k ? 0.4 : 0.46),1.26,k ? 0.66 : 1.12,0.052,16)
+      } else {
+        for (let j=0;j<3;j++) {
+          const shelf=y-1.54+j*1.17
+          box(timber,x,shelf,back-side*0.23,5.8,0.12,0.48)
+          for (let k=0;k<7;k++) {
+            const h=0.53+((k*3+j)%5)*0.093, u=x+(k-3)*0.76
+            box([0xe88857,0xfbc566,0x69b4af,linen,0xec9390][(k+i+j)%5],u,
+              shelf+0.06+h/2,back-side*0.25,0.68,h,0.34)
+            box(linen,u,shelf+0.36,back-side*0.43,0.36,0.14,0.02)
+          }
+        }
+      }
+    }
+  }
+}
 function museum(scene, showroom = false) {
   const p = part(scene),
     { box, cyl, ball } = p
@@ -1930,9 +2037,15 @@ function museum(scene, showroom = false) {
     for (let z = 1 - halfDepth; z < halfDepth; z += 2) {
       if (x > -32 && x < -20) continue
       const aisle = Math.abs(z) < 12 && x < 33
-      const color = showroom ? (aisle ? 0xcee9df : (x+z)%4 ? 0xffdeb1 : 0xffe9c8) : x < -32 ? 0xdba671 : aisle ? 0xffefd8 : 0xe7e2d4
-      box(color, x, elevation(x) - 0.08, z, 1.989, 0.16, 1.989)
+      const color = x < -32 ? 0xdba671 : aisle ? 0xffefd8 : 0xe7e2d4
+      if (showroom && !aisle) {
+        const planks = x < -32 ? [0xcd9058,0xd89c66,0xdca36e] :
+          z<0 ? [0xe1b887,0xdcae7b,0xe6bc91] : [0xe6be92,0xeac99e,0xe4b888]
+        for(const k of [-1,1])
+          box(planks[Math.abs(11*x+7*z+k)%3],x,elevation(x)-0.08,z+k*0.5,1.995,0.16,0.99)
+      } else box(showroom ? 0xc5dcd5 : color, x, elevation(x)-0.08, z, 1.989,0.16,1.989)
     }
+  if (showroom) dressShowroom(p)
   // A continuous sloping surface with transverse treads.
   for (const s of [-1, 1]) {
     const z = s * 10
@@ -2058,7 +2171,7 @@ function museum(scene, showroom = false) {
       if (tall) {
         box(navy, x, base + 2.1, side, w * 0.9, 2, 0.14)
         sign(
-          showroom ? 'HOME' : 'CAFE',
+          showroom ? x < -32 ? '가든 카페' : z > 15 ? '리빙' : '안내' : 'CAFE',
           x,
           base + 2.2,
           side + s * 0.09,
@@ -2099,6 +2212,7 @@ function museum(scene, showroom = false) {
     headers.push({ x, y, z, group: header.g })
   }
   for (const s of [-1, 1]) {
+    if (showroom) continue
     box(brass, 5, 0.012, 9 * s, 47, 0.02, 0.21)
     box(0x138f96, 5, 0.015, 9.32 * s, 47, 0.025, 0.38)
   }

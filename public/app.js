@@ -421,7 +421,7 @@ function teacherLobby() {
   if (rescue) $('#status').textContent = count < state.hunterCount + 2
     ? '술래 외에 숨는 친구가 2명 이상 필요해요.'
     : '구출은 5초, 마지막 한 명은 3초! 버튼을 지키면 위치가 바뀌어요.'
-  if (props && ready) $('#status').textContent = '처음 20초 동안 물건 176개 사이에 숨어요!'
+  if (props && ready) $('#status').textContent = '처음 20초 동안 매장에 있는 물건과 어울리게 숨어요!'
   if ($('#joined')) $('#joined').textContent = names.length + '명 입장'
   function options(id, pairs, value) {
     const sel = $('#' + id)
