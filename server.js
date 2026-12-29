@@ -114,6 +114,7 @@ function sync(r) {
       detective: r.detectives?.map((q) => q.name).join(', ') || undefined,
       detectives: r.detectives?.map((q) => q.name),
       me: p.hunter?.id ?? p.actor?.id,
+      displayAngle: p.actor?.displayAngle,
       choices: p.actor?.choices,
       result: r.result,
     })
@@ -180,36 +181,106 @@ function leave(p, kicked = false) {
   }
   sync(r)
 }
-// Anchors in metres, facing in quarter turns. Keep crossings and spawn lanes clear.
+// Small scenes in local coordinates. The origin is a hiding place with an
+// open approach from the front. Tall pieces screen the back and sides.
+const displays = {
+  reading: [
+    ['bookshelf',-10,-48], ['armchair',-48,3,0.55], ['lamp',43,-35], ['mug',-39,47],
+  ],
+  study: [
+    ['bookshelf',-41,-39], ['pencil',9,-51], ['backpack',49,-12,-0.35],
+    ['stool',-46,12], ['clock',-42,56],
+  ],
+  lounge: [
+    ['armchair',-50,4,0.6], ['lamp',-33,-43], ['armchair',27,-48,-0.3], ['stool',48,1],
+  ],
+  cafe: [
+    ['sundae',-44,-27], ['stool',12,-43], ['mug',53,-17], ['stool',-45,23],
+  ],
+  garden: [
+    ['planter',-43,-34], ['cactus',4,-48], ['planter',49,-14], ['cactus',-49,14],
+  ],
+  travel: [
+    ['suitcase',-44,-21,0.3], ['suitcase',2,-45], ['backpack',48,-14,-0.5],
+  ],
+  bath: [
+    ['dresser',0,-45], ['brush',-47,-33], ['rubberduck',44,-11,-0.45], ['mug',-42,15],
+  ],
+  play: [
+    ['giftbox',-42,-35], ['toycar',-49,14,0.45], ['rubberduck',6,-44], ['toycar',53,-8,2.6],
+  ],
+  music: [
+    ['speaker',-50,-23,0.4], ['radio',0,-48], ['speaker',50,-23,-0.4],
+  ],
+  cinema: [
+    ['tv',0,-54], ['speaker',-47,-40,0.35], ['speaker',47,-40,-0.35],
+    ['armchair',-50,18,2.6], ['radio',49,13],
+  ],
+  home: [
+    ['dresser',-27,-45], ['clock',23,-47], ['lamp',48,-3], ['giftbox',-44,4],
+  ],
+  nursery: [
+    ['dresser',-46,-31,Math.PI/2], ['toycar',-46,17], ['rubberduck',4,-48], ['giftbox',49,-20],
+  ],
+}
+
+// Metres, quarter turns and a vignette. Face into an aisle or a shop entrance.
+// The two ramps and main east-west corridor stay clear.
 const furnitureSites = [
-  [-57,-35,0],[-45,-35,0],[-12,-35,0],[-1,-35,0],[13,-35,0],[24,-35,0],
-  [39,-35,0],[53,-35,0],[-57,35,2],[-45,35,2],[-12,35,2],[0,35,2],
-  [24,35,2],[41,35,2],[53,35,2],[-57,-28,0],[-45,-28,0],[13,-28,0],
-  [24,-28,0],[53,-28,0],[-57,28,2],[-45,28,2],[24,28,2],[55,28,2],
-  [-57,-21,0],[39,-21,0],[53,-21,0],[-57,21,2],[55,21,2],[-57,-4,0],
-  [-45,-4,0],[-12,-4,0],[12,-4,0],[23,-4,0],[53,-4,0],[-57,5,2],
-  [11,5,2],[53,5,2],[-57,-11,0],[0,-11,0],[-12,12,2],[53,12,2],
+  [-58,-33,0,'reading'], [-45,-35.2,0,'study'], [-56,-24,1,'study'],
+  [-36.2,5,2,'reading'], [-37,-22,0,'lounge'],
+  [-57,33,2,'garden'], [-44,34,2,'cafe'], [-54,25,1,'cafe'], [-37,29,3,'garden'],
+  [-14,-34,0,'travel'], [-1,-33,3,'bath'], [-7,-30,0,'travel'],
+  [12,-34,0,'music'], [24,-33,3,'cinema'], [25,-23,3,'music'],
+  [39,-34,0,'play'], [54,-34,0,'nursery'], [54,-24,3,'play'],
+  [37,-17,1,'study'], [52,-14,0,'nursery'],
+  [-13,34,2,'cinema'], [-2,33,2,'lounge'], [8,34,2,'home'],
+  [21,33,2,'bath'], [28,26,3,'home'], [28,19,3,'bath'],
+  [40,34,2,'garden'], [54,34,2,'cafe'], [54,25,3,'garden'], [39,21,1,'garden'],
+  [-57,-10,1,'reading'], [-45,-6,0,'travel'], [-57,6,1,'lounge'],
+  [-10,-4,0,'play'], [0,-10,0,'home'], [15,-6,0,'music'], [24,-7,3,'travel'],
+  [42,-4,0,'cinema'], [55,-3,3,'nursery'], [53,7,3,'cafe'],
+  [-11,12,2,'lounge'], [11,6,2,'study'], [23,9,2,'bath'], [34,9,2,'home'],
 ]
 export function furnish(room, vacancies = []) {
   if (room.mode !== 'props') return []
-  // Vary row lengths so adding a fourth item does not reveal a player.
-  const stock = Array.from({length: furnitureSites.length * 3}, (_,i) => disguises[i % disguises.length])
-  let deck = []
-  return furnitureSites.flatMap(([x,z,turn]) => {
-    if (!deck.length) deck = [2,3,4,2,3,4]
-    const [length] = deck.splice(randomInt(deck.length),1)
-    const items = Array.from({length}, () => stock.splice(randomInt(stock.length),1)[0])
-    const slots = [0,1,2,3]
-    while (slots.length > items.length) slots.splice(randomInt(slots.length),1)
+  const furniture = []
+  const groups = []
+  for (const [x,z,turn,theme] of furnitureSites) {
     const angle = turn*Math.PI/2
-    function point(slot) {
-      const offset = (slot-1.5)*44
-      return { angle, x:400+x*20+Math.round(offset*Math.cos(angle)),
-        y:274+z*20-Math.round(offset*Math.sin(angle)) }
+    const c = Math.round(Math.cos(angle)), s = Math.round(Math.sin(angle))
+    const mirror = randomInt(2) ? 1 : -1
+    const origin = {x:400+x*20, y:274+z*20, angle}
+    const start = furniture.length
+    for (const [form,u,v,rotation=0] of displays[theme]) {
+      furniture.push({
+        x:origin.x + c*u*mirror + s*v,
+        y:origin.y - s*u*mirror + c*v,
+        angle:angle + rotation*mirror, form, w:18, d:18,
+      })
     }
-    for (let i=0; i<4; i++) if (!slots.includes(i)) vacancies.push(point(i))
-    return items.map((form,i) => ({ ...point(slots[i]), form, w:18, d:18 }))
-  })
+    groups.push({origin,items:furniture.slice(start)})
+  }
+  // Sometimes fill the centre and leave a side open instead. Check the exit
+  // against even the unoccupied places in case a full class fills them.
+  const footprints = [...furniture, ...groups.map(({origin})=>({...origin,w:18,d:18}))]
+  const swaps = []
+  for (const {origin,items} of groups) {
+    const {angle} = origin
+    const dx = 60*Math.round(Math.sin(angle)), dy = 60*Math.round(Math.cos(angle))
+    const candidates = randomInt(2) ? [] : items.filter(b =>
+      clearance(b,dx,dy,1,18) === 1 &&
+      clearance(b,dx,dy,1,18,footprints.filter(item=>item!==b)) === 1 &&
+      items.some(item=>item.form!==b.form && Math.hypot(item.x-b.x,item.y-b.y)<95))
+    if (candidates.length) {
+      const item = pick(candidates)
+      vacancies.push({x:item.x,y:item.y,angle})
+      swaps.push({item,origin})
+    } else vacancies.push(origin)
+  }
+  // Keep the clearance checks independent of the order of the displays.
+  for (const {item,origin} of swaps) Object.assign(item,origin)
+  return furniture
 }
 function freeSpot(station, occupied = []) {
   for (;;) {
@@ -292,8 +363,13 @@ function lockChoice(a) {
 export function deal(a, midpoint = false, roll = randomInt, sizeRoll = randomInt) {
   if (a.propMode) {
     const pool = disguises.filter(m => m !== a.form && !a.choices?.includes(m))
-    const first = pick(pool)
-    a.choices = [first, pick(pool.filter(m => m !== first))]
+    // Let players copy nearby objects, including after moving at halftime.
+    const nearby = [...new Set((a.furniture ?? [])
+      .filter(b => Math.hypot(a.x-b.x,a.y-b.y) < 100 && pool.includes(b.form))
+      .map(b => b.form))]
+    const first = pick(nearby.length ? nearby : pool)
+    const alternatives = nearby.length > 1 ? nearby : pool
+    a.choices = [first, pick(alternatives.filter(m => m !== first))]
     a.chosen = first
     a.form ??= first
     a.locked = false
@@ -419,7 +495,7 @@ function start(r) {
       const safe = vacancies.filter(b => occupied.every(o => Math.hypot(b.x-o.x,b.y-o.y) >= 40))
       const slot = pick(safe)
       vacancies.splice(vacancies.indexOf(slot),1)
-      Object.assign(a, slot, {indoor:true, propMode})
+      Object.assign(a, slot, {indoor:true, propMode, displayAngle:slot.angle})
       occupied.push(a)
     } else if (r.festival || rescue) {
       Object.assign(a, outdoorSpot(a, occupied))
@@ -671,8 +747,15 @@ export function tick(r, now) {
       constrain(a)
     }
     if (a.form && !a.walk && a.furniture) {
-      const row = a.furniture.find(b => Math.hypot(a.x-b.x, a.y-b.y) < 58)
-      if (row) a.angle = row.angle
+      let best = Infinity
+      for (const b of a.furniture) {
+        const dist = Math.hypot(a.x-b.x, a.y-b.y)
+        const score = dist + (b.form === a.form ? 0 : 40)
+        if (dist < 65 && score < best) {
+          best = score
+          a.angle = b.angle
+        }
+      }
     }
     if (a.propMode || a.size) continue
     if (a.carrot && Math.hypot(a.x - a.carrot[0], a.y - a.carrot[1]) < 33) {

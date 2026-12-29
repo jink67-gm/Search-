@@ -265,7 +265,7 @@ test('hunter cannot cross a runner, even when pushing against a boundary', () =>
 })
 
 import {
-  halls,
+  halls, walls,
   inside,
   visible,
   elevation,
@@ -1234,47 +1234,58 @@ test('a disguise survives release, walking, jumping and midpoint until the next 
   assert.equal(a.form,other)
 })
 
-test('the prop store has balanced furniture rows and 42 clear hiding spots', () => {
+// Mark cells where a full player fits and flood from the central concourse.
+function reachableStore(furniture) {
+  const width=257, depth=161
+  const cells=new Uint8Array(width*depth)
+  for (const b of [...walls,...furniture]) {
+    const x=b.x+880, y=b.y+526
+    const left=Math.max(0,Math.ceil((x-b.w-18)/10))
+    const right=Math.min(width-1,Math.floor((x+b.w+18)/10))
+    for(let j=Math.max(0,Math.ceil((y-b.d-18)/10));j<=Math.min(depth-1,(y+b.d+18)/10);j++)
+      cells.fill(1,j*width+left,j*width+right+1)
+  }
+  const queue=[100*width+128]
+  for(const i of queue)
+    for(const j of [i-width,i+width,i-1,i+1])
+      if (cells[j]===0) {
+        cells[j]=2
+        queue.push(j)
+      }
+  return ({x,y})=>cells[Math.round((y+526)/10)*width+Math.round((x+880)/10)]===2
+}
+
+test('themed prop displays have reachable hiding places with two local matching cards', () => {
   for (const mode of ['classic','rescue','infection']) assert.deepEqual(furnish({mode}),[])
-  for (let trial=0;trial<3;trial++) {
+  for (let trial=0;trial<8;trial++) {
     const map = {mode:'props',indoor:true}
     const vacancies = []
     const furniture = furnish(map,vacancies)
-    const count = 126
-    assert.equal(vacancies.length,42)
-    for (const {x,y} of vacancies) {
-      const p = constrain({...map,x,y,furniture})
-      assert.deepEqual([p.x,p.y],[x,y])
+    assert.equal(vacancies.length,44)
+    assert.equal(furniture.length,176)
+    assert.equal(disguises.length,20)
+    for(const form of disguises)
+      assert.ok(furniture.filter(b=>b.form===form).length>=3,form)
+    const reachable=reachableStore(furniture)
+    for (const spot of vacancies) {
+      const {x,y,angle}=spot
+      assert.ok(reachable(spot),JSON.stringify(spot))
+      const a={...map,x,y,propMode:true,furniture}
+      deal(a)
+      assert.equal(new Set(a.choices).size,2)
+      for(const form of a.choices)
+        assert.ok(furniture.some(b=>b.form===form && Math.hypot(x-b.x,y-b.y)<100))
+      const dx=48*Math.round(Math.sin(angle)),dy=48*Math.round(Math.cos(angle))
+      moveBody(a,dx,dy)
+      constrain(a)
+      assert.deepEqual([a.x,a.y],[x+dx,y+dy])
     }
-    assert.equal(furniture.length,count)
-    for (const form of disguises)
-      assert.ok([10,11].includes(furniture.filter(b => b.form === form).length))
-    const rows = []
-    for (const b of furniture) {
-      const first = rows.at(-1)?.[0]
-      if (!first || Math.hypot(first.x-b.x,first.y-b.y)>132) rows.push([])
-      rows.at(-1).push(b)
-    }
-    assert.deepEqual([...new Set(rows.map(items=>items.length))].sort(),[2,3,4])
-    for (const items of rows) {
-      const {angle,x,y} = items[0]
-      const dx = Math.round(Math.cos(angle)), dy = -Math.round(Math.sin(angle))
-      if (items.length < 4) {
-        const spaces = [-1,1,2,3].map(j => ({x:x+44*j*dx, y:y+44*j*dy}))
-        assert.ok(spaces.some(p => {
-          const q = constrain({...map,...p,furniture})
-          return p.x===q.x && p.y===q.y
-        }))
-      }
-      for (const b of items) {
-        const p = constrain({...map,x:b.x,y:b.y}, 55)
-        assert.deepEqual([p.x,p.y],[b.x,b.y])
-        const u = Math.round(Math.sin(angle)), v = Math.round(Math.cos(angle))
-        const approach = {...map, furniture, x:b.x+u*48, y:b.y+v*48}
-        moveBody(approach,-u*15,-v*15)
-        constrain(approach)
-        assert.equal(Math.hypot(approach.x-b.x,approach.y-b.y),36)
-      }
+    const all=[...furniture,...vacancies]
+    for(const [i,b] of all.entries()) {
+      const p=constrain({...map,x:b.x,y:b.y},32)
+      assert.deepEqual([p.x,p.y],[b.x,b.y])
+      for(const other of all.slice(i+1))
+        assert.ok(Math.max(Math.abs(b.x-other.x),Math.abs(b.y-other.y))>=40)
     }
   }
 })
@@ -1372,7 +1383,7 @@ test('prop rooms share a showroom, preserve it on resume and restore prior setti
   assert.ok(store.indoor && !store.station && !store.festival)
   host.send('start')
   const shop = await host.next('room',m=>m.phase==='play')
-  assert.equal(shop.furniture.length,126)
+  assert.equal(shop.furniture.length,176)
   const first = await student.next('frame')
   assert.equal(first.actors.length,1)
   assert.ok(first.choices.every(m=>disguises.includes(m)))

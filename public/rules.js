@@ -123,11 +123,21 @@ const forms = {
   pencil: '왕연필 변신',
   sundae: '삼단 아이스크림 변신',
   brush: '대왕 칫솔 변신',
+  lamp: '장스탠드 변신',
+  tv: '옛날 텔레비전 변신',
+  speaker: '스피커 변신',
+  cactus: '선인장 변신',
+  rubberduck: '고무 오리 변신',
+  stool: '쿠션 의자 변신',
+  clock: '자명종 변신',
+  backpack: '책가방 변신',
 }
 export const disguises = Object.keys(forms)
 export const sizeScales = { grow: 1.5, shrink: 0.6 }
 export const sizeMotions = Object.keys(sizeScales)
 export const formHeight = {
+  lamp: 3.77, tv: 2.48, speaker: 2.78, cactus: 3.21,
+  rubberduck: 1.34, stool: 1.33, clock: 1.66, backpack: 1.78,
   armchair: 2.1, dresser: 2.22, bookshelf: 2.5, planter: 2.7, suitcase: 2.45, radio: 2.08,
   mug: 0.75, toycar: 0.7, giftbox: 1.12, pencil: 5, sundae: 4.6, brush: 4.9,
 }

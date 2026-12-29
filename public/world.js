@@ -503,6 +503,94 @@ function makeDisguise(kind) {
       }
       box(gold,0.38,1.24,0.53,0.56,0.38,0.06,0.03).z=0.22
       break
+    case 'lamp':
+      cyl(dark,0,0.09,0,0.56,0.18,0.8)
+      cyl(gold,0,1.52,0,0.075,2.94)
+      ball(cream,0,2.92,0,0.31)
+      cyl(0xffb23a,0,3.23,0,0.87,1.03,0.57,24)
+      cyl(cream,0,2.74,0,0.88,0.09,1,24)
+      cyl(cream,0,3.73,0,0.52,0.08,1,24)
+      cyl(dark,0.42,2.39,0,0.018,0.72)
+      ball(gold,0.42,2.03,0,0.075)
+      break
+    case 'tv':
+      for (const side of [-1,1]) {
+        box(wood,side*0.62,0.24,0,0.16,0.52,0.57).z=side*0.22
+        box(dark,side*0.24,2.02,0,0.045,0.9,0.045).z=-side*0.55
+        ball(coral,side*0.47,2.41,0,0.075)
+      }
+      box(teal,0,1.06,0,1.97,1.37,1,0.17)
+      box(dark,-0.15,1.06,0.48,1.48,1.15,0.18,0.085)
+      box(0x89ebe9,-0.15,1.06,0.56,1.29,0.96,0.12,0.06)
+      for (let i=0;i<5;i++)
+        box([gold,cream,0x39bc97,coral,blue][i],-0.61+i*0.23,1.06,0.627,0.23,0.55,0.02)
+      for(const y of [1.1,1.43]) cyl(cream,0.76,y,0.53,0.12,0.14).x=Math.PI/2
+      for(let j=0;j<4;j++) box(dark,0.76,0.61+j*0.08,0.51,0.24,0.04,0.04)
+      break
+    case 'speaker':
+      box(wood,0,1.39,0,1.44,2.78,1.09,0.08)
+      box(dark,0,1.39,0.55,1.33,2.65,0.09,0.04)
+      for (const [y,r] of [[0.85,0.57],[2.07,0.39]]) {
+        cyl(gold,0,y,0.61,r,0.07,1,24).x=Math.PI/2
+        cyl(0x445178,0,y,0.66,r*0.87,0.07,1,24).x=Math.PI/2
+        ball(dark,0,y,0.7,r*0.49,r*0.49,r*0.24)
+      }
+      break
+    case 'cactus':
+      cyl(0xe4663c,0,0.41,0,0.5,0.82,1.3)
+      cyl(0xffb15c,0,0.78,0,0.7,0.18)
+      cyl(wood,0,0.88,0,0.61,0.04)
+      cyl(0x219764,0,1.81,0,0.32,1.84)
+      ball(0x219764,0,2.73,0,0.32)
+      for (const k of [-1,1]) {
+        const y=1.64+k*0.26
+        cyl(0x48b766,k*0.45,y,0,0.19,0.51).z=Math.PI/2
+        cyl(0x48b766,k*0.68,y+0.29,0,0.19,0.58)
+        for (const h of [y,y+0.58]) ball(0x48b766,k*0.68,h,0,0.19)
+      }
+      for(let i=0;i<5;i++) ball(0xf74a87,Math.cos(i*1.257)*0.17,3,Math.sin(i*1.257)*0.17,0.13)
+      ball(gold,0,3.09,0,0.12)
+      break
+    case 'rubberduck':
+      ball(0xffcf18,0,0.38,-0.04,0.59,0.39,0.68,16)
+      ball(0xffcf18,0,0.91,0.24,0.44,0.43,0.44,16)
+      ball(0xff712a,0,0.83,0.66,0.31,0.11,0.22)
+      for (const k of [-1,1]) {
+        ball(gold,k*0.49,0.43,-0.1,0.16,0.23,0.37)
+        ball(dark,k*0.19,1.01,0.62,0.062)
+      }
+      break
+    case 'stool':
+      for (const x of [-0.4,0.4]) for(const z of [-0.4,0.4])
+        cyl(oak,x,0.48,z,0.085,0.96)
+      cyl(wood,0,0.95,0,0.69,0.16)
+      cyl(0xec7189,0,1.13,0,0.73,0.26,0.95,24)
+      ball(0xec7189,0,1.24,0,0.69,0.09,0.69,16)
+      break
+    case 'clock':
+      for(const k of [-1,1]) {
+        box(dark,k*0.39,0.17,0,0.12,0.39,0.22).z=k*0.42
+        ball(coral,k*0.47,1.39,0,0.36,0.21,0.24).z=-k*0.57
+      }
+      cyl(coral,0,0.8,0,0.68,0.53,1,24).x=Math.PI/2
+      cyl(cream,0,0.8,0.28,0.58,0.06,1,24).x=Math.PI/2
+      for(let i=0;i<12;i++) ball(wood,0.49*Math.sin(i*Math.PI/6),0.8+0.49*Math.cos(i*Math.PI/6),0.32,0.032)
+      box(dark,-0.11,0.88,0.33,0.07,0.32,0.04).z=0.94
+      box(dark,0.14,0.94,0.34,0.067,0.44,0.04).z=-0.78
+      ball(gold,0,0.8,0.37,0.07)
+      break
+    case 'backpack':
+      box(dark,0,1.58,0,0.55,0.39,0.16,0.08)
+      box(0x5666bd,0,0.78,0,1.33,1.56,0.74,0.29)
+      for(const k of [-1,1]) {
+        box(dark,k*0.36,0.82,-0.37,0.18,1.21,0.28,0.09)
+        box(0x819dfa,k*0.65,0.51,0,0.24,0.64,0.56,0.11)
+      }
+      box(0x819dfa,0,0.51,0.38,1.08,0.66,0.4,0.14)
+      box(gold,0,0.65,0.58,0.89,0.045,0.03)
+      box(gold,0.31,0.58,0.6,0.08,0.17,0.03)
+      box(cream,0,1.17,0.38,0.29,0.29,0.06,0.03).z=Math.PI/4
+      break
     case 'mug':
       cyl(0x23c4b4,0,0.35,0,0.36,0.7,1.16)
       cyl(cream,0,0.71,0,0.42,0.07)
@@ -578,7 +666,7 @@ function makeDisguise(kind) {
 }
 
 // Render the same geometry and contact shadow for scenery and transformed robots.
-// Batch the scenery so all 126 objects need one draw call per shape plus shadows.
+// Batch the scenery so all objects need one draw call per shape plus shadows.
 function furnishedRoom(state) {
   const group = new T.Group()
   function batch(source, items) {
@@ -2299,7 +2387,7 @@ export function createWorld(canvas, send, sensitivity) {
     touchId = null
     burst = null
     pitch = state?.role === 'find' ? 0.17 : 0.41
-    yaw = 0
+    yaw = state?.displayAngle ?? 0
     for (const obj of models.values()) scene.remove(obj)
     models.clear()
     canvas.classList.toggle('playing', !!active)
