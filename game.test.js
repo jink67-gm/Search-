@@ -1,4 +1,4 @@
-import { sizeMotions, disguises, candyWalls, moveBody, gardenBarriers, bridges, gardenWidth, gardenDepth, festival, island, islandCamera, pads, propMotions, regularMotions, scan, separate, constrain } from './public/rules.js'
+import { jumpLift, jumpMs, jumpCooldownMs, sizeMotions, disguises, candyWalls, moveBody, gardenBarriers, bridges, gardenWidth, gardenDepth, festival, island, islandCamera, pads, propMotions, regularMotions, scan, separate, constrain } from './public/rules.js'
 import { randomInt } from 'node:crypto'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -1514,4 +1514,75 @@ test('the reticle can look over a miniature and hit the tip of a tall prop',()=>
     const a={x:400,y:360,...item}
     assert.equal(scan(h,[a],0,-0.1).target,a)
   }
+})
+
+test('free jumps preserve movement and disguises, reject repeats, and sync to both roles', t => {
+  const now = 100000
+  t.mock.timers.enable({apis:['Date'],now})
+  const a = {id:0, x:400, y:560, tx:520, ty:560, propMode:true, special:true,
+    form:'mug', sprint:true, locked:true}
+  const h = {id:-1, x:400, y:720, tx:400, ty:720, blindUntil:now+100}
+  const host = {hunter:h}, player = {actor:a}
+  const room = {host,players:[player],actors:[a],detectives:[host],started:now,
+    end:now+60000,phase:'play',mode:'props',signalEnd:0}
+  for (const p of [host,player]) {
+    p.room=room
+    p.ws={user:p, readyState:1, send:msg=>{p.frame=JSON.parse(msg)}}
+  }
+  const jump = p => handle(p.ws,{cmd:'jump'})
+  jump(host)
+  assert.equal(h.jumpStart,undefined)
+  jump(player)
+  t.mock.timers.tick(100)
+  jump(host)
+  t.mock.timers.tick(jumpMs/2-100)
+  jump(player)
+  tick(room,Date.now())
+  assert.equal(jumpLift(a,Date.now()),1.35)
+  assert.equal(host.frame.actors[0][9],jumpMs/2)
+  assert.equal(player.frame.hunter[9],jumpMs/2-100)
+  assert.equal(player.frame.actors[0][7],'mug')
+  assert.equal(player.frame.actors[0][3],'run')
+  assert.ok(a.x>400)
+  t.mock.timers.tick(jumpMs/2)
+  jump(player)
+  tick(room,Date.now())
+  assert.equal(jumpLift(a,Date.now()),0)
+  assert.equal(a.jumpStart,now)
+  assert.equal(host.frame.actors[0][9],undefined)
+  t.mock.timers.tick(jumpCooldownMs-jumpMs)
+  jump(player)
+  assert.equal(a.jumpStart,Date.now())
+  a.caught=Date.now()
+  t.mock.timers.tick(1000)
+  jump(player)
+  assert.equal(a.jumpStart,now+jumpCooldownMs)
+})
+
+test('a free jump raises the scan origin and target and returns them to the floor',()=>{
+  const h={x:376,y:480,indoor:true}
+  const a={x:400,y:380,form:'mug'}
+  const hit = (time,pitch)=>scan(h,[a],0,pitch,time).target
+  assert.equal(hit(0,0.17),null)
+  a.jumpStart=0
+  assert.equal(hit(jumpMs/2,0.17),a)
+  assert.equal(hit(jumpMs/2,0.33),null)
+  h.jumpStart=0
+  assert.equal(hit(jumpMs/2,0.33),a)
+  assert.equal(hit(jumpMs,0.17),null)
+  assert.equal(hit(jumpMs,0.33),a)
+})
+
+test('a jumper must land before charging the rescue button again',()=>{
+  const [x,y]=pads[0]
+  const helper={ws:{},actor:{x,y}}
+  const friend={caught:100,period:15000}
+  const room={host:{},players:[helper],actors:[helper.actor,friend],found:1,rescues:0}
+  rescueTick(room,500)
+  helper.actor.jumpStart=5200
+  rescueTick(room,5500)
+  assert.equal(friend.caught,100)
+  assert.equal(helper.actor.pad,null)
+  rescueTick(room,6000)
+  assert.equal(helper.actor.since,6000)
 })

@@ -988,7 +988,7 @@ dialog {
 }
 
 /* Keep the sprint button clear of the joystick and the two action cards. */
-#run,
+#mobility,
 #bunnyJump {
   position: absolute;
   color: var(--line);
@@ -996,15 +996,27 @@ dialog {
   min-height: 48px;
   touch-action: none;
 }
-#run {
+#mobility {
   left: 4vw;
   bottom: 10vh;
+  display: flex;
+  gap: 10px;
+}
+#mobility button {
+  position: relative;
+  font-size: inherit;
+  min-height: inherit;
+  touch-action: none;
   background: #d8faff;
   border-radius: 30px;
   padding: 8px 15px 11px;
   box-shadow:
     inset 0 -4px #7bcedf,
     0 3px var(--line);
+}
+#mobility #jump {
+  background: #fff3b8;
+  box-shadow: inset 0 -4px #e6af47, 0 3px var(--line);
 }
 #run svg {
   width: 21px;
@@ -1013,7 +1025,7 @@ dialog {
 #run.running {
   background: #63ffdd;
 }
-#run {
+#mobility #run {
   user-select: none;
   -webkit-touch-callout: none;
   padding-bottom: 17px;
@@ -1063,26 +1075,27 @@ dialog {
 #meter.full div {
   background: #ff8166;
 }
-.usingTouch #run {
+.usingTouch #mobility {
   bottom: calc(7vh + 148px);
 }
 @media (max-width: 1100px) {
-  #run {
+  #mobility {
     bottom: calc(3vh + 78px);
   }
 }
 @media (any-pointer: coarse) {
-  #run {
+  #mobility {
     bottom: calc(7vh + 148px);
   }
 }
 @media (max-height: 560px) {
-  #arena #run {
+  #arena #mobility {
     bottom: calc(6vh + 125px);
     font-size: 15px;
-    padding-inline: 10px;
+    gap: 5px;
     min-height: 40px;
   }
+  #mobility button { padding-inline: 9px; }
   #bunnyJump {
     top: 17vh;
     min-height: 42px;

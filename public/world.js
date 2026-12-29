@@ -13,7 +13,7 @@ import {
   propMotions, disguises, formHeight, sizeScales,
   regularMotions,
   motionDurationMs,
-  bunnyJumpMs,
+  bunnyJumpMs, jumpLift,
   bigMotionMs,
   rapidIntervalMs,
 } from './rules.js'
@@ -1166,6 +1166,16 @@ function pose(model, t, move, hero = false, elapsed = 0, big = false, dt = 0) {
         arm.rotation.x = T.MathUtils.lerp(arm.rotation.x, 0.31 + 0.66*stride, run)
         arm.rotation.z = s * (0.23 - 0.01*run)
         fingers.rotation.x = T.MathUtils.lerp(fingers.rotation.x, -1.28, run)
+      }
+    }
+    if (model.air && (!move || moving)) {
+      const tuck = model.air
+      leg.rotation.x = T.MathUtils.lerp(leg.rotation.x, -0.63 + s*0.28, tuck)
+      shin.rotation.x = T.MathUtils.lerp(shin.rotation.x, 1.02, tuck)
+      ear.rotation.x -= 0.35*tuck
+      if (!arm.userData.hasScanner) {
+        arm.rotation.z = T.MathUtils.lerp(arm.rotation.z, s*1.11, tuck)
+        arm.rotation.x = T.MathUtils.lerp(arm.rotation.x, -0.46, tuck)
       }
     }
     if (spread !== undefined)
@@ -2587,7 +2597,7 @@ export function createWorld(canvas, send, sensitivity) {
       spectate(null)
     }
     const visible = new Set()
-    for (const [id, x, z, act, angle, elapsed = 0, big = false, form, size = 1] of m.hunter
+    for (const [id, x, z, act, angle, elapsed = 0, big = false, form, size, airMs] of m.hunter
       ? [...m.actors, m.hunter, ...m.otherHunters]
       : m.actors) {
       const o = model(id)
@@ -2595,7 +2605,10 @@ export function createWorld(canvas, send, sensitivity) {
         o.started = (performance.now() - elapsed) / 1000
       const ally =
         active.role === 'hide' && id !== active.me && m.allies?.includes(id)
-      o.scale.setScalar(size)
+      o.scale.setScalar(size ?? 1)
+      if (airMs == null) o.jumpStart = null
+      else if (o.jumpStart == null || airMs < o.airMs) o.jumpStart = performance.now() - airMs
+      o.airMs = airMs
       o.userData = {
         x: X(x),
         z: Z(z),
@@ -2754,6 +2767,11 @@ export function createWorld(canvas, send, sensitivity) {
     if (e.ctrlKey || e.metaKey || e.altKey) return
     if (active && !document.querySelector('dialog[open]')) {
       if (active.role === 'find' && e.code === 'KeyF' && !e.repeat) toggleZoom()
+      if (e.code === 'KeyC' || (active.role === 'hide' && e.code === 'Space')) {
+        e.preventDefault()
+        if (!e.repeat && document.querySelector('#jump:not([hidden])')) send('jump')
+        return
+      }
       if (active.role === 'find' && e.code === 'Space') {
         e.preventDefault()
         if (!e.repeat) fire()
@@ -2877,13 +2895,18 @@ export function createWorld(canvas, send, sensitivity) {
           o.position.x = X(p.x)
           o.position.z = Z(p.y)
         }
-        o.position.y = active.indoor && !active.station ? elevation(o.position.x) : 0
+        const lift = jumpLift(o,t*1000)
+        o.air = lift / 1.35
+        o.position.y = (active.indoor && !active.station ? elevation(o.position.x) : 0) + lift
+        // Keep the contact shadow on the floor even for resized players.
+        o.children[0].position.y = 0.023 - lift/o.scale.y
         o.rotation.y +=
           Math.atan2(
             Math.sin(angle - o.rotation.y),
             Math.cos(angle - o.rotation.y),
           ) * k
         pose(o, t + id, act, false, Math.max(0, t - o.started), o.userData.big, dt)
+        o.children[0].scale.multiplyScalar(1 - 0.33*o.air)
         if (o.userData.ally) {
           o.badge.rotation.y = t * 2
           o.badge.visible =
@@ -2908,7 +2931,7 @@ export function createWorld(canvas, send, sensitivity) {
       )
     }
     if (
-      data.rapid &&
+      active.role === 'find' && data.rapid &&
       (holding !== null || keys.has('Space')) &&
       !document.querySelector('dialog[open]')
     )
@@ -2950,6 +2973,7 @@ export function createWorld(canvas, send, sensitivity) {
         indoor: active.indoor,
         rescue: active.mode === 'rescue',
         furniture: active.furniture,
+        jumpStart: own.jumpStart,
         festival: active.festival,
         station: active.station,
         x: 400 + pos.x * 20,
@@ -2965,15 +2989,15 @@ export function createWorld(canvas, send, sensitivity) {
       own.rotation.y = yaw + Math.PI
       const targets = data.actors.map(([id,,,,,,,form,size]) => {
         const v = model(id).position
-        return { form, size, x: 400 + 20 * v.x, y: 274 + 20 * v.z }
+        return { form, size, jumpStart:model(id).jumpStart, x: 400 + 20 * v.x, y: 274 + 20 * v.z }
       })
-      const hit = scan(h, targets, yaw, pitch)
+      const hit = scan(h, targets, yaw, pitch, t*1000)
       document
         .querySelector('#reticle')
         .classList.toggle('locked', !!hit.target && !data.cooldown)
     } else {
       const height = formHeight[own.userData.form] ?? 3.36 * own.scale.y
-      const center = Math.max(0.87, height / 2)
+      const center = Math.max(0.87, height / 2) - jumpLift(own,t*1000)*0.5
       let distance = (camera.aspect < 0.85 ? 6.5 : 5.35) * Math.max(1, height / 3.65)
       if (active.indoor)
         distance =

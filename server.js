@@ -7,7 +7,7 @@ import {
   regularMotions as motions,
   propMotions, disguises, sizeMotions, sizeScales,
   motionDurationMs,
-  bunnyJumpMs,
+  bunnyJumpMs, jumpMs, jumpCooldownMs,
   bigMotionMs,
   rapidIntervalMs,
   outdoorZones, pads, padRadius, gardenBarriers, islandCamera,
@@ -664,7 +664,7 @@ export function rescueTick(r, now) {
   for (const p of group(r)) {
     const a = p.actor
     if (!a) continue
-    const pad = waiting.length && p.ws && !a.caught
+    const pad = waiting.length && p.ws && !a.caught && !airborne(a,now)
       ? r.pads.find(([x, y]) => Math.hypot(a.x - x, a.y - y) <= padRadius)
       : null
     if (pad !== a.pad) {
@@ -681,7 +681,7 @@ export function rescueTick(r, now) {
   const y = 274
   Object.assign(friend, {
     caught: 0, x, y, tx: x, ty: y, direction: null, clue: now + friend.period,
-    until: 0, jumpAt: 0, perform: false, sprint: false, safeUntil: now + 4000,
+    until: 0, jumpAt: 0, jumpStart: null, perform: false, sprint: false, safeUntil: now + 4000,
   })
   if (!friend.locked && r.secondHalf) friend.chooseUntil = now + 5000
   helper.saves = (helper.saves ?? 0) + 1
@@ -691,6 +691,16 @@ export function rescueTick(r, now) {
     if (p.actor) p.actor.pad = null
     notice(p, p.actor === friend ? '구출됐어요! 4초 동안 안전해요.' : '친구 한 명을 구출했어요!')
   }
+}
+
+function airborne(a, now) {
+  return a.jumpStart != null && now - a.jumpStart < jumpMs
+}
+
+// Append elapsed milliseconds only in flight. Keep all previous fields in place.
+function withJump(row, a, now) {
+  if (airborne(a, now)) row[9] = now - a.jumpStart
+  return row
 }
 
 export function tick(r, now) {
@@ -762,7 +772,7 @@ export function tick(r, now) {
       a.collected++
       a.carrot = r.freePractice || a.collected < 5 ? carrot(a) : null
     }
-    if (a.jumpAt && now >= a.jumpAt && !(a.until > now)) {
+    if (a.jumpAt && now >= a.jumpAt && !(a.until > now) && !airborne(a,now)) {
       gesture(a, 'bunnyJump', now, false)
       a.jumpAt = 0
     }
@@ -786,7 +796,7 @@ export function tick(r, now) {
   separate(bodies)
   const actors = alive.map((a) => {
     constrain(a)
-    return [
+    return withJump([
       a.id,
       Math.round(a.x),
       Math.round(a.y),
@@ -795,7 +805,7 @@ export function tick(r, now) {
       // An observer can first see a gesture halfway through it.
       ...(a.until > now || a.form || a.size ? [a.until > now ? now - a.actionStart : 0, a.until > now && a.big] : []),
       ...(a.size ? [null, a.size] : a.form ? [a.form] : []),
-    ]
+    ], a, now)
   })
   // Cull only behind solid walls. The camera handles partial cover.
   const views = new Map()
@@ -808,13 +818,13 @@ export function tick(r, now) {
       )
     return views.get(h)
   }
-  const positions = hunters.map((h) => [
+  const positions = hunters.map((h) => withJump([
     h.id,
     Math.round(h.x),
     Math.round(h.y),
     h.gait,
     h.angle,
-  ])
+  ], h, now))
   // The teacher watching and the detectives never receive the ghost roster.
   const watching = r.actors.some((a) => a.caught) && r.mode !== 'infection'
   const subjects = watching ? group(r).flatMap((p) => {
@@ -1056,7 +1066,7 @@ export function handle(ws, m, ip) {
       y,
       height,
       blocked,
-    } = scan(p.hunter, r.actors, m.yaw, m.pitch)
+    } = scan(p.hunter, r.actors, m.yaw, m.pitch, now)
     if (a?.safeUntil > now) return notice(p, '구출 직후라 잠시 보호 중이에요.')
     p.hunter.lastScan = now
     r.beam = p.hunter.beam = {
@@ -1106,6 +1116,11 @@ export function handle(ws, m, ip) {
   const a = p.hunter ?? p.actor
   if (!a || a.caught) return
   if ((a.propMode || a.size) && ['bunnyJump','perform','release','calm'].includes(m.cmd)) return
+  if (m.cmd === 'jump') {
+    if (a.jumpAt || (a.action === 'bunnyJump' && a.until > now)) return
+    if (a.jumpStart == null || now - a.jumpStart >= jumpCooldownMs) a.jumpStart = now
+    return
+  }
   if (m.cmd === 'run') a.sprint = true
   if (m.cmd === 'walk') a.sprint = false
   if (m.cmd === 'bunnyJump' && a.special && now < r.signalEnd && !a.jumped) {

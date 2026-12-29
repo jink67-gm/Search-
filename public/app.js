@@ -108,7 +108,7 @@ $('#help').onclick = () => {
   cue('tap')
   show(`<h2>게임 방법</h2><div style="text-align:left">
  <p>① 선생님이 만든 방의 번호 6자리와 별명을 입력해요. 선생님도 같이 할 수 있어요. 술래보다 참가자가 한 명 이상 더 있어야 시작해요.</p>
- <p>② 게임 화면을 한 번 클릭한 뒤 마우스로 둘러봐요. Esc를 누르면 커서가 돌아와요. WASD나 방향키로 움직여요. 태블릿에서는 드래그로 둘러보고 왼쪽 스틱으로 움직여요. 달리기 버튼이나 Shift를 꾹 누르고 움직여요. 우주 정거장의 민트색 통로에서는 모두 1.5배 빨라져요. 걸을 때나 쉴 때 스태미나가 다시 차요.</p>
+ <p>② 게임 화면을 한 번 클릭한 뒤 마우스로 둘러봐요. Esc를 누르면 커서가 돌아와요. WASD나 방향키로 움직여요. 태블릿에서는 드래그로 둘러보고 왼쪽 스틱으로 움직여요. 달리기 버튼이나 Shift를 꾹 누르고 움직여요. 점프 버튼이나 C키로 뛰어올라요. 숨는 친구는 스페이스바로도 점프할 수 있어요. 우주 정거장의 민트색 통로에서는 모두 1.5배 빨라져요. 걸을 때나 쉴 때 스태미나가 다시 차요.</p>
  <p>③ 교실 대전에서 탐정은 처음 5초 동안 기다려요. 소품 모드는 20초예요. <b>빨간 탐정</b>은 제한 시간 안에 특별한 동작을 하는 노란 로봇을 찾아요. 중앙 조준선을 맞추고 클릭이나 스페이스바로 스캔해요. 키보드로는 J·L로 좌우, I·K로 위아래를 조준하고 F로 확대해요. 터치 화면에서는 스캔 버튼을 누른 채 조준하고 손을 떼면 스캔해요. 틀리면 5초 쉬어요. 마지막 15초에는 스캔 버튼이나 스페이스바를 길게 눌러 쉬지 않고 쏠 수 있어요.</p>
  <p>④ <b>숨는 친구</b>는 벽과 진열대를 이용해 숨을 수 있어요. 룰렛이 멈추면 로봇 두 대를 보고 하나를 골라요. 고른 동작은 계속 유지돼요. 경기 절반이 지나면 딱 한 번 다시 골라요. 고르지 않으면 첫 동작 때 1번으로 정해져요. E키나 동작 버튼을 누르는 동안 동작을 하며 게이지가 줄어요. 떼면 멈추고 게이지가 다시 차요. 꽉 차면 선택한 동작이 더 크고 길게 나와요. 친구 머리 위 민트색 ◆ 표시는 숨는 친구끼리만 보여요. 진정하기는 한 번만 10초, 당근은 3초씩 늦춰요.</p>
  <p><b>하드 모드</b>에서는 시작과 중간에 각각 80% 확률로 웃긴 소품 동작이 하나 나와요. 두 카드를 보고 골라요!</p>
@@ -553,7 +553,7 @@ function render() {
       ${state.blind ? `<div id="headStart"><div>친구들이 숨고 있어요<strong>${state.blind}</strong>잠시 후 탐정 출발!</div></div>` : ''}
       <div class="hud"><strong>${label}</strong> <span id="area"></span><div id="count"></div></div>
       <div id="time"></div>
-      ${role !== 'watch' ? '<button id="run" aria-label="달리기" aria-keyshortcuts="Shift" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h6l6 8-6 8H2l6-8zm10 0h5l6 8-6 8h-5l6-8z"/></svg><span></span><meter id="stamina" aria-label="스태미나" max="100" value="100"></meter></button>' : ''}
+      ${role !== 'watch' ? '<div id="mobility"><button id="run" aria-label="달리기" aria-keyshortcuts="Shift" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h6l6 8-6 8H2l6-8zm10 0h5l6 8-6 8h-5l6-8z"/></svg><span></span><meter id="stamina" aria-label="스태미나" max="100" value="100"></meter></button><button id="jump" aria-label="점프" hidden></button></div>' : ''}
       ${role === 'hide' && !props ? '<button id="bunnyJump" class="gold" aria-keyshortcuts="R" hidden></button>' : ''}
       <div id="corner"><div><button id="playSound"></button>${host && !solo ? '<button id="manage">학생 관리</button><button id="stop">라운드 종료</button>' : out}</div>
       <canvas id="radar" width="200" height="116"></canvas></div>
@@ -577,6 +577,14 @@ function render() {
           : ''
       }
     </section>`
+    if ($('#jump')) {
+      const button = $('#jump')
+      button.setAttribute('aria-keyshortcuts',role === 'hide' ? 'Space C' : 'C')
+      button.onpointerdown = e => {
+        if (e.button === 0) send('jump')
+      }
+      button.onclick = e => { if (!e.detail) send('jump') }
+    }
     if ($('#bunnyJump')) $('#bunnyJump').onclick = () => send('bunnyJump')
     if ($('#manage'))
       $('#manage').onclick = () => {
@@ -680,6 +688,9 @@ function update() {
   if (run) {
     run.hidden = !!frame.joining ||
       state.role === 'hide' && !frame.actors.some(([id]) => id === state.me)
+    const jump = $('#jump')
+    jump.hidden = run.hidden
+    jump.textContent = touchInput ? '↑ 점프' : state.role === 'find' ? 'C 점프' : 'Space 점프'
     run.classList.toggle('running', frame.running)
     run.classList.toggle('tired', frame.exhausted)
     $('#stamina').value = frame.stamina

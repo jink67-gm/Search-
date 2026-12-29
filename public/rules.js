@@ -99,6 +99,14 @@ export function outdoorZones(a) {
 export const radius = 440
 export const motionDurationMs = 2250
 export const bunnyJumpMs = 1000
+export const jumpMs = 720
+export const jumpCooldownMs = jumpMs + 180
+// Metres above the floor, shared by scans and the animated body.
+export function jumpLift(body, now) {
+  if (body?.jumpStart == null) return 0
+  const t = (now - body.jumpStart) / jumpMs
+  return t > 0 && t < 1 ? 4 * 1.35 * t * (1-t) : 0
+}
 export const bigMotionMs = 3600
 export const rapidIntervalMs = 250
 const props = {
@@ -225,11 +233,11 @@ export function aimCamera(h, yaw) {
   const f = h.indoor ? clearance(h, x, y, 1, 6) : islandCamera(h.x,h.y,x,y,outdoorZones(h))
   return { station: h.station, x: h.x + x * f, y: h.y + y * f, dx: -s, dy: -c, f }
 }
-export function scan(h, actors, yaw, pitch) {
+export function scan(h, actors, yaw, pitch, now = Date.now()) {
   const cam = aimCamera(h, yaw)
   const slope = Math.tan(pitch)
   const floor = (x) => (h.indoor && !h.station ? 20 * elevation((x - 400) / 20) : 0)
-  const eye = 70 + floor(h.x)
+  const eye = 70 + floor(h.x) + 20 * jumpLift(h,now)
   let distance = radius + 90 * cam.f,
     target = null,
     blocked = false
@@ -240,7 +248,7 @@ export function scan(h, actors, yaw, pitch) {
       side = a * cam.dy - b * cam.dx
     if (Math.abs(side) > r) return
     const chord = Math.sqrt(r * r - side * side)
-    const base = floor(x)
+    const base = floor(x) + 20 * jumpLift(obj,now)
     const near = Math.max(forward - chord, 0)
     const far = Math.min(forward + chord, distance)
     if (eye - near * slope < base && eye - far * slope < base) return
