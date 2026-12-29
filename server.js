@@ -765,7 +765,7 @@ export function tick(r, now) {
       a.angle = Math.atan2(dx, dy)
       constrain(a)
     }
-    if (a.form && !a.walk && a.furniture) a.angle = displayFacing(a)
+    if (a.form && !a.anchored && !a.walk && a.furniture) a.angle = displayFacing(a)
     if (a.propMode || a.size) continue
     if (a.carrot && Math.hypot(a.x - a.carrot[0], a.y - a.carrot[1]) < 33) {
       a.clue += 3000
@@ -825,8 +825,9 @@ export function tick(r, now) {
     h.gait,
     h.angle,
   ], h, now))
-  // The teacher watching and the detectives never receive the ghost roster.
-  const watching = r.actors.some((a) => a.caught) && r.mode !== 'infection'
+  // A participating teacher has exactly the same view as other players.
+  const observer = !r.solo && !r.teacherPlays && !r.host.hunter && !r.host.actor ? r.host : null
+  const watching = observer || (r.actors.some((a) => a.caught) && r.mode !== 'infection')
   const subjects = watching ? group(r).flatMap((p) => {
     const body = p.hunter ?? p.actor
     return body && !body.caught ? [[body.id, p.name]] : []
@@ -841,14 +842,17 @@ export function tick(r, now) {
     const beam = p.hunter ? p.hunter.beam : r.beam
     send(p, {
       type: 'frame',
+      bearing: p.hunter?.pingUntil > now ? p.hunter.bearing : undefined,
+      pingWait: p.hunter?.nextPing > now ? Math.ceil((p.hunter.nextPing-now)/1000) : undefined,
+      anchored: (!a?.caught && a?.anchored) || undefined,
       pads: r.pads,
       padWarning: p.hunter?.padWarning,
       rescueSeconds: r.pads ? holdTime(r)/1000 : undefined,
       rescueProgress: a?.pad ? Math.floor((now - a.since) * 100 / holdTime(r)) : undefined,
       safe: a?.safeUntil > now ? Math.ceil((a.safeUntil - now) / 1000) : undefined,
-      ghost: a?.caught ? subjects : undefined,
+      ghost: p === observer || a?.caught ? subjects : undefined,
       blind: p.hunter?.blindUntil > now ? Math.ceil((p.hunter.blindUntil-now)/1000) : 0,
-      actors: p.hunter?.blindUntil > now ? [] : a ? actors : view(focus),
+      actors: p.hunter?.blindUntil > now ? [] : a || p === observer ? actors : view(focus),
       hunter: positions.find((row) => row[0] === focus?.id) ?? null,
       otherHunters: positions.filter((row) => row[0] !== focus.id),
       beam: beam?.until > now ? beam : null,
@@ -1052,6 +1056,25 @@ export function handle(ws, m, ip) {
   if (r.phase !== 'play') return
   if (r.end !== null && now >= r.end) return finish(r, '시간이 다 됐어요!')
   if (p.hunter?.readyAt > now || p.hunter?.blindUntil > now) return
+  if (m.cmd === 'ping' && r.mode === 'props' && p.hunter) {
+    const h = p.hunter
+    if (h.nextPing > now) return
+    // Send only a snapshot of the nearest occupied sector, even through walls.
+    let nearest = Infinity
+    for (const target of r.actors) {
+      if (target.caught || !target.special) continue
+      const dx = h.x - target.x, dy = h.y - target.y
+      const distance = Math.hypot(dx, dy)
+      if (distance >= nearest) continue
+      nearest = distance
+      h.bearing = (Math.round(Math.atan2(dx, dy) * 4 / Math.PI) + 8) % 8
+    }
+    if (nearest < Infinity) {
+      h.pingUntil = now + 3500
+      h.nextPing = now + 12000
+    }
+    return
+  }
   if (m.cmd === 'scan' && p.hunter && !scanDelay(r, p.hunter, now)) {
     if (
       !Number.isFinite(m.yaw) ||
@@ -1082,6 +1105,7 @@ export function handle(ws, m, ip) {
     if (!a) return notice(p, blocked ? '엄폐물에 막혔어요!' : '빗나갔어요!')
     if (a.special) {
       a.caught = now
+      if (a.propMode) a.anchored = false
       if (a.rescue) {
         stopPerform(a, now)
         a.pad = null
@@ -1115,6 +1139,17 @@ export function handle(ws, m, ip) {
   }
   const a = p.hunter ?? p.actor
   if (!a || a.caught) return
+  if (m.cmd === 'anchor' && a.propMode && !airborne(a, now)) {
+    a.anchored = !a.anchored
+    a.direction = null
+    a.tx = a.x
+    a.ty = a.y
+    a.walk = a.sprint = false
+    a.gait = ''
+    if (a.anchored && a.furniture) a.angle = displayFacing(a)
+    return
+  }
+  if (a.anchored && ['move','steer','run','jump'].includes(m.cmd)) return
   if ((a.propMode || a.size) && ['bunnyJump','perform','release','calm'].includes(m.cmd)) return
   if (m.cmd === 'jump') {
     if (a.jumpAt || (a.action === 'bunnyJump' && a.until > now)) return

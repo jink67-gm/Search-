@@ -1161,3 +1161,29 @@ dialog {
 }
 
 #reels :is([data-move=grow],[data-move=shrink]) span { width: auto; padding-inline: .45em; border-radius: 1em; }
+
+#mobility #propTool {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  white-space: nowrap;
+  background: #a3ffdc;
+  box-shadow: inset 0 -4px #52ceaf, 0 3px var(--line);
+}
+#mobility #propTool[aria-pressed="true"] { background: #ffdb88; }
+#direction {
+  position: absolute;
+  left: 50%;
+  bottom: 60%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  background: #08253eef;
+  color: #acffe5;
+  padding: 5px 14px 10px;
+  border: 2px solid currentColor;
+  border-radius: 22px;
+  pointer-events: none;
+  font-weight: bold;
+}
+#directionArrow { width: 46px; fill: currentColor; }

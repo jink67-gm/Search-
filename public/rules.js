@@ -224,17 +224,33 @@ export function islandCamera(x, y, dx, dy, cover = island, margin = 7) {
   return limit / length
 }
 
+// Sample both sides of the orbit so the camera retracts before rounding a
+// corner. The centre ray remains a hard limit. Shared by renderer and scans.
+const orbitRays = Array.from({length: 6}, (_, i) => {
+  const angle = (i + 1) * 0.09
+  return [Math.sin(angle), Math.cos(angle), (i + 1) / 7]
+})
+export function orbitLimit(h, x, y) {
+  const trace = (dx,dy) => h.indoor ? clearance(h,dx,dy,1,6)
+    : islandCamera(h.x,h.y,dx,dy,outdoorZones(h))
+  let limit = trace(x,y)
+  for (const [s,c,cost] of orbitRays) {
+    if (cost >= limit) break
+    limit = Math.min(limit, cost + trace(x*c+y*s,y*c-x*s), cost + trace(x*c-y*s,y*c+x*s))
+  }
+  return limit
+}
+
 // Positions are in server units (20 per metre). Camera sits over the right shoulder.
 export function aimCamera(h, yaw) {
   const s = Math.sin(yaw),
     c = Math.cos(yaw)
   const x = 90 * s + 24 * c,
     y = 90 * c - 24 * s
-  const f = h.indoor ? clearance(h, x, y, 1, 6) : islandCamera(h.x,h.y,x,y,outdoorZones(h))
+  const f = orbitLimit(h, x, y)
   return { station: h.station, x: h.x + x * f, y: h.y + y * f, dx: -s, dy: -c, f }
 }
-export function scan(h, actors, yaw, pitch, now = Date.now()) {
-  const cam = aimCamera(h, yaw)
+export function scan(h, actors, yaw, pitch, now = Date.now(), cam = aimCamera(h, yaw)) {
   const slope = Math.tan(pitch)
   const floor = (x) => (h.indoor && !h.station ? 20 * elevation((x - 400) / 20) : 0)
   const eye = 70 + floor(h.x) + 20 * jumpLift(h,now)
@@ -339,9 +355,13 @@ export function separate(bodies) {
         if (!dx && !dy) dx = 0.01
         const d = Math.hypot(dx, dy)
         if (d >= 35.99) continue
-        const k = ((36 - d) / d) * 0.5
-        moveBody(a, dx*k, dy*k)
-        moveBody(b, -dx*k, -dy*k)
+        // Detectives cannot test a disguise by pushing it.
+        const fixedA = a.anchored || (a.propMode && b.id < 0)
+        const fixedB = b.anchored || (b.propMode && a.id < 0)
+        if (fixedA && fixedB) continue
+        const k = (36 - d) / d * (fixedA || fixedB ? 1 : 0.5)
+        if (!fixedA) moveBody(a, dx*k, dy*k)
+        if (!fixedB) moveBody(b, -dx*k, -dy*k)
         moved = true
       }
     }

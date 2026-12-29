@@ -1,4 +1,4 @@
-import { jumpLift, jumpMs, jumpCooldownMs, sizeMotions, disguises, candyWalls, moveBody, gardenBarriers, bridges, gardenWidth, gardenDepth, festival, island, islandCamera, pads, propMotions, regularMotions, scan, separate, constrain } from './public/rules.js'
+import { jumpLift, jumpMs, jumpCooldownMs, sizeMotions, disguises, candyWalls, moveBody, gardenBarriers, bridges, zones, orbitLimit, gardenWidth, gardenDepth, festival, island, islandCamera, pads, propMotions, regularMotions, scan, separate, constrain } from './public/rules.js'
 import { randomInt } from 'node:crypto'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -207,10 +207,12 @@ test('a full class gets one detective, 29 runners and a spectator host', async (
     [host, ...students].map((s) => s.next('frame')),
   )
   const detective = frames[roles.findIndex((role) => role.role === 'find') - 1]
-  assert.deepEqual(watch.actors, detective.actors)
+  assert.equal(watch.ghost.length, 30)
+  assert.equal(detective.ghost, undefined)
   assert.equal(watch.choices, undefined)
   assert.equal(detective.choices, undefined)
   const all = frames.find((m) => m !== detective).actors
+  assert.deepEqual(watch.actors, all)
   assert.equal(all.length, 39)
   const [, x, y] = detective.hunter
   assert.deepEqual(
@@ -932,7 +934,8 @@ test('ghost roster is private, cannot move the captive and disappears after resc
   assert.equal(captive.actor.tx, target)
   tick(room, now)
   assert.deepEqual(captive.last.ghost, [[-1, '가'], [helper.actor.id, '다']])
-  for (const p of [host, hunter, helper]) assert.equal(p.last.ghost, undefined)
+  assert.deepEqual(host.last.ghost, captive.last.ghost)
+  for (const p of [hunter, helper]) assert.equal(p.last.ghost, undefined)
   assert.ok(!captive.last.actors.some(([id]) => id === captive.actor.id))
   tick(room, now + 1500)
   assert.equal(helper.last.rescueSeconds, 3)
@@ -1585,4 +1588,108 @@ test('a jumper must land before charging the rescue button again',()=>{
   assert.equal(helper.actor.pad,null)
   rescueTick(room,6000)
   assert.equal(helper.actor.since,6000)
+})
+
+test('prop pulse is private, limited to a sector, and respects hiding time and cooldown', t => {
+  const now = 100000
+  t.mock.timers.enable({apis:['Date'],now})
+  const a = {id:0,x:550,y:611,tx:550,ty:611,propMode:true,special:true,form:'mug'}
+  const h = {id:-1,x:400,y:630,tx:400,ty:630,blindUntil:now+20000}
+  const host = {hunter:h}, player = {actor:a}
+  const room = {host,players:[player],actors:[a,{...a,id:1,y:400,ty:400},{...a,id:2,x:405,caught:now}],
+    detectives:[host],started:now,end:now+60000,phase:'play',mode:'props',signalEnd:0}
+  for (const p of [host,player]) {
+    p.room=room
+    p.ws={user:p, readyState:1, send:msg=>{p.frame=JSON.parse(msg)}}
+  }
+  const pulse = () => handle(host.ws,{cmd:'ping'})
+  pulse()
+  assert.equal(h.bearing,undefined)
+  t.mock.timers.tick(20000)
+  pulse()
+  tick(room,Date.now())
+  assert.equal(host.frame.bearing,6)
+  assert.equal(host.frame.pingWait,12)
+  assert.equal(player.frame.bearing,undefined)
+  a.x = a.tx = 250
+  t.mock.timers.tick(3500)
+  pulse()
+  tick(room,Date.now())
+  assert.equal(host.frame.bearing,undefined)
+  t.mock.timers.tick(8500)
+  pulse()
+  assert.equal(h.bearing,2)
+  handle(player.ws,{cmd:'anchor'})
+  for (const cmd of ['jump','run','steer','move']) handle(player.ws,{cmd,x:1,y:0})
+  tick(room,Date.now())
+  assert.equal(player.frame.anchored,true)
+  assert.equal(host.frame.anchored,undefined)
+  assert.deepEqual([a.x,a.y,a.jumpStart,a.sprint],[250,611,undefined,false])
+  handle(player.ws,{cmd:'anchor'})
+  handle(player.ws,{cmd:'steer',x:1,y:0})
+  tick(room,Date.now())
+  assert.ok(a.x>250)
+})
+
+test('detectives never push props and anchored props also resist teammates', () => {
+  for (const anchored of [true,false]) for (const reverse of [true,false]) {
+    const prop = {id:0,x:400,y:720,propMode:true,anchored}
+    const other = {id:-1,x:430,y:720}
+    const bodies = reverse ? [other,prop] : [prop,other]
+    for (let i=0; i<20; i++) {
+      other.x -= 12
+      separate(bodies)
+      assert.equal(prop.x,400)
+      assert.equal(other.x,436)
+    }
+    if (anchored) {
+      Object.assign(other,{id:1,propMode:true,x:421})
+      separate(bodies)
+      assert.equal(prop.x,400)
+      assert.equal(other.x,436)
+    }
+  }
+})
+
+test('orbit eases before cover without crossing it during a full turn', () => {
+  const h = {x:400,y:345}
+  let last
+  for (let i=0; i<=360; i++) {
+    const angle = i*Math.PI/180
+    const x = 107*Math.sin(angle), y = 107*Math.cos(angle)
+    const limit = orbitLimit(h,x,y)
+    assert.ok(limit>0 && limit<=islandCamera(h.x,h.y,x,y,zones))
+    if (last != null) assert.ok(Math.abs(last-limit)<0.08)
+    last = limit
+  }
+})
+
+test('a captured anchored prop enters free flight alongside the teacher, without giving players the roster', t => {
+  const now = 100000
+  t.mock.timers.enable({apis:['Date'],now})
+  const [host, hunter, captive, helper] = ['선생님','가','나','다'].map(name => {
+    const p = {name,id:name}
+    p.ws = {user:p,readyState:1,send:msg=>{p.last=JSON.parse(msg)}}
+    return p
+  })
+  const room = {host,players:[hunter,captive,helper],phase:'lobby',selectedIds:[hunter.id],
+    mode:'props',hunterCount:1,indoor:true,duration:180}
+  for (const p of [host,...room.players]) p.room = room
+  handle(host.ws,{cmd:'start'})
+  tick(room,now)
+  assert.equal(host.last.ghost.length,3)
+  assert.equal(captive.last.ghost,undefined)
+  t.mock.timers.tick(20000)
+  Object.assign(hunter.hunter,{x:376,y:439,indoor:false,furniture:[]})
+  Object.assign(captive.actor,{x:400,y:360,form:'armchair'})
+  Object.assign(helper.actor,{x:600,y:360})
+  handle(captive.ws,{cmd:'anchor'})
+  assert.ok(captive.actor.anchored)
+  handle(hunter.ws,{cmd:'scan',yaw:0,pitch:0.25})
+  tick(room,Date.now())
+  assert.equal(captive.last.anchored,undefined)
+  assert.deepEqual(captive.last.ghost,[[-1,'가'],[helper.actor.id,'다']])
+  assert.deepEqual(host.last.ghost,captive.last.ghost)
+  assert.equal(hunter.last.ghost,undefined)
+  assert.equal(helper.last.ghost,undefined)
 })

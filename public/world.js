@@ -1,12 +1,12 @@
 import { moon as gardenPlan, candy as candyPlan, plaza as townPlan } from './layout.js'
 import { spaceport } from './spaceport.js'
 import { stationWalls, lanes } from './station.js'
-import { furnitureSites, showroomNames, elevation, walls, halls, clearance, visible, halfWidth, halfDepth } from './museum.js'
+import { furnitureSites, showroomNames, elevation, walls, halls, visible, halfWidth, halfDepth } from './museum.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from './rounded.js'
 import {
   gardenWidth, gardenDepth, bridges, townWalls, gardenWalls, candyWalls, water, constrain,
-  zones, island, festival, pads, padRadius, islandCamera,
+  zones, island, festival, pads, padRadius, orbitLimit,
   aimCamera,
   scan,
   moves,
@@ -2384,9 +2384,11 @@ export function createWorld(canvas, send, sensitivity) {
   })
   const flight = new T.Vector3()
   let subject = null
+  let orbitDistance
   function spectate(id, rise = 0) {
     if (!data?.ghost) return
     if (subject !== null && id === null) flight.copy(camera.position)
+    orbitDistance = undefined
     subject = id
     flight.y += rise
     const name = data.ghost.find(([key]) => key === id)?.[1]
@@ -2409,12 +2411,14 @@ export function createWorld(canvas, send, sensitivity) {
     holding = null
     lastShot = -Infinity
     zoom = false
-    if (state?.role === 'hide') {
+    if (state && state.role !== 'find') {
       document.querySelector('#ghostNext').onclick = () => cycleSubject(1)
       document.querySelector('#ghostPrev').onclick = () => cycleSubject(-1)
       document.querySelector('#ghostFree').onclick = () => spectate(null)
       document.querySelector('#ghostUp').onclick = () => spectate(null, 1.5)
       document.querySelector('#ghostDown').onclick = () => spectate(null, -1.5)
+    }
+    if (state?.role === 'hide') {
       const button = document.querySelector('#perform')
       if (button) {
         button.onpointerdown = (e) => {
@@ -2511,6 +2515,7 @@ export function createWorld(canvas, send, sensitivity) {
     touchId = null
     burst = null
     pitch = state?.role === 'find' ? 0.17 : 0.41
+    orbitDistance = undefined
     yaw = state?.displayAngle ?? 0
     for (const obj of models.values()) scene.remove(obj)
     models.clear()
@@ -2587,7 +2592,10 @@ export function createWorld(canvas, send, sensitivity) {
         releaseMouse()
         const last = models.get(active.me)
         if (last?.visible) flight.copy(camera.position)
-        else flight.set(X(m.hunter[1]), 6, Z(m.hunter[2]))
+        else {
+          const x = X(m.hunter[1])
+          flight.set(x, 6 + (active.indoor && !active.station ? elevation(x) : 0), Z(m.hunter[2]))
+        }
         spectate(null)
       } else {
         pitch = 0.41
@@ -2767,9 +2775,14 @@ export function createWorld(canvas, send, sensitivity) {
     if (e.ctrlKey || e.metaKey || e.altKey) return
     if (active && !document.querySelector('dialog[open]')) {
       if (active.role === 'find' && e.code === 'KeyF' && !e.repeat) toggleZoom()
+      if (active.mode === 'props' && !data?.ghost && e.code === 'KeyQ') {
+        e.preventDefault()
+        if (!e.repeat) document.querySelector('#propTool:not([hidden])')?.click()
+        return
+      }
       if (active.role !== 'watch' && e.code === 'Space') {
         e.preventDefault()
-        if (!e.repeat && document.querySelector('#jump:not([hidden])')) send('jump')
+        if (!e.repeat && document.querySelector('#jump:not([hidden]):enabled')) send('jump')
         return
       }
       if (active.role === 'find' && e.code === 'KeyC') {
@@ -2783,7 +2796,7 @@ export function createWorld(canvas, send, sensitivity) {
       }
       keys.add(e.code)
       if (!e.repeat && (e.code === 'ShiftLeft' || e.code === 'ShiftRight'))
-        if (document.querySelector('#run:not([hidden])')) sprint(e.code, true)
+        if (document.querySelector('#run:not([hidden]):enabled')) sprint(e.code, true)
       if (!e.repeat && e.code === 'KeyR')
         document.querySelector('#bunnyJump:not([hidden])')?.click()
       if (active.choices && models.get(active.me)?.visible && !e.repeat) {
@@ -2936,6 +2949,10 @@ export function createWorld(canvas, send, sensitivity) {
       !document.querySelector('dialog[open]')
     )
       fire()
+    if (data.bearing != null) {
+      const arrow = document.querySelector('#directionArrow')
+      if (arrow) arrow.style.transform = `rotate(${yaw - data.bearing * Math.PI / 4}rad)`
+    }
     const anchor = own.position,
       s = Math.sin(yaw),
       c = Math.cos(yaw)
@@ -2956,7 +2973,7 @@ export function createWorld(canvas, send, sensitivity) {
       const floor = active.indoor && !active.station ? elevation(pos.x) : 0
       pos.y = T.MathUtils.clamp(pos.y + vertical * dt * 6, floor + 1, active.indoor ? 11 : 16)
     }
-    if ((!wasMoving || t - lastInput > 0.077) && (dx || dz) && follow?.visible) {
+    if (!data.anchored && (!wasMoving || t - lastInput > 0.077) && (dx || dz) && follow?.visible) {
       wasMoving = true
       send('steer', { x: dx*c + dz*s, y: dz*c - dx*s })
       lastInput = t
@@ -2991,50 +3008,31 @@ export function createWorld(canvas, send, sensitivity) {
         const v = model(id).position
         return { form, size, jumpStart:model(id).jumpStart, x: 400 + 20 * v.x, y: 274 + 20 * v.z }
       })
-      const hit = scan(h, targets, yaw, pitch, t*1000)
+      const hit = scan(h, targets, yaw, pitch, t*1000, cam)
       document
         .querySelector('#reticle')
         .classList.toggle('locked', !!hit.target && !data.cooldown)
     } else {
       const height = formHeight[own.userData.form] ?? 3.36 * own.scale.y
       const center = Math.max(0.87, height / 2) - jumpLift(own,t*1000)*0.5
-      let distance = (camera.aspect < 0.85 ? 6.5 : 5.35) * Math.max(1, height / 3.65)
-      if (active.indoor)
-        distance =
-          clearance(
-            { station: active.station, x: 400 + 20 * pos.x, y: 274 + 20 * pos.z },
-            s,
-            c,
-            distance * 20,
-            6,
-          ) / 20
-      if (!active.indoor)
-        distance *= islandCamera(400 + 20 * pos.x, 274 + 20 * pos.z, s * distance * 20, c * distance * 20, active.festival ? festival : active.mode === 'rescue' ? island : zones)
-      // Lift the camera smoothly when the fountain is between it and the player.
-      const along = -(pos.x * s + pos.z * c),
-        across = Math.abs(pos.x * c - pos.z * s)
-      const lift = active.indoor || active.festival || active.mode === 'rescue'
-        ? 0
-        : (1 - T.MathUtils.smoothstep(across, 0.6, 2)) *
-          T.MathUtils.smoothstep(along, 1, 3) *
-          (1 - T.MathUtils.smoothstep(along, distance, distance + 1.5))
-      // Near a wall, move above the robot so its practice gestures stay in view.
-      const nearWall = 1 - T.MathUtils.smoothstep(distance, 1, 4.5)
-      const lookAhead = 3 - 2.65 * nearWall
+      const reach = (camera.aspect < 0.85 ? 6.5 : 5.35) * Math.max(1, height / 3.65)
+      const limit = reach * orbitLimit({
+        indoor: active.indoor, station: active.station,
+        festival: active.festival, rescue: active.mode === 'rescue',
+        x: 400 + 20 * pos.x, y: 274 + 20 * pos.z,
+      }, s * reach * 20, c * reach * 20)
+      // Never interpolate through a wall. Ease back out after passing cover.
+      orbitDistance = Math.min(limit, T.MathUtils.damp(orbitDistance ?? limit, limit, 7, dt))
+      const near = 1 - T.MathUtils.smoothstep(orbitDistance / reach, 0.12, 0.8)
+      const eye = T.MathUtils.lerp(center, height + 0.35, near)
       camera.position.set(
-        pos.x + s * distance,
-        pos.y +
-          Math.min(
-            7.6,
-            center - 0.05 + distance * Math.tan(pitch) + lift * 3 + nearWall * 4,
-          ),
-        pos.z + c * distance,
+        pos.x + s * orbitDistance,
+        pos.y + Math.min(7.6, eye + orbitDistance * Math.tan(pitch)),
+        pos.z + c * orbitDistance,
       )
-      camera.lookAt(
-        pos.x - lookAhead * s,
-        pos.y + center - lookAhead * Math.tan(pitch),
-        pos.z - lookAhead * c,
-      )
+      // The player controls pitch even when the camera is right against a wall.
+      const {x,y,z} = camera.position
+      camera.lookAt(x - s, y - Math.tan(pitch), z - c)
     }
     if (active.indoor && !active.station) {
       const eye = camera.position

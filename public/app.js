@@ -242,8 +242,6 @@ function connect(data) {
       }
       if (!change && m.host && m.phase === 'play') {
         roster()
-        if (m.role === 'watch')
-          $('.hud strong').textContent = '관전 · ' + m.detectives[0]
       }
       if (change || m.phase === 'lobby') {
         dialog.close()
@@ -545,7 +543,7 @@ function render() {
           ? '연습 · 탐정'
           : '탐정'
         : role === 'watch'
-          ? '관전 · ' + state.detectives[0]
+          ? '교사 관전'
           : solo
             ? '연습 · 숨는 친구'
             : '숨는 친구'
@@ -553,23 +551,28 @@ function render() {
       ${state.blind ? `<div id="headStart"><div>친구들이 숨고 있어요<strong>${state.blind}</strong>잠시 후 탐정 출발!</div></div>` : ''}
       <div class="hud"><strong>${label}</strong> <span id="area"></span><div id="count"></div></div>
       <div id="time"></div>
-      ${role !== 'watch' ? '<div id="mobility"><button id="run" aria-label="달리기" aria-keyshortcuts="Shift" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h6l6 8-6 8H2l6-8zm10 0h5l6 8-6 8h-5l6-8z"/></svg><span></span><meter id="stamina" aria-label="스태미나" max="100" value="100"></meter></button><button id="jump" aria-keyshortcuts="Space" aria-label="점프" hidden></button></div>' : ''}
+      ${role !== 'watch' ? `<div id="mobility">
+        ${props ? '<button id="propTool" aria-keyshortcuts="Q" hidden></button>' : ''}
+        <button id="run" aria-label="달리기" aria-keyshortcuts="Shift" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h6l6 8-6 8H2l6-8zm10 0h5l6 8-6 8h-5l6-8z"/></svg><span></span><meter id="stamina" aria-label="스태미나" max="100" value="100"></meter></button><button id="jump" aria-keyshortcuts="Space" aria-label="점프" hidden></button></div>` : ''}
+      ${props && role === 'find' ? '<div id="direction" hidden><svg id="directionArrow" viewBox="0 0 48 48" aria-label="탐색 방향"><path d="M24 4L41 40L24 32L7 40Z"/></svg>이쪽 근처!</div>' : ''}
       ${role === 'hide' && !props ? '<button id="bunnyJump" class="gold" aria-keyshortcuts="R" hidden></button>' : ''}
       <div id="corner"><div><button id="playSound"></button>${host && !solo ? '<button id="manage">학생 관리</button><button id="stop">라운드 종료</button>' : out}</div>
       <canvas id="radar" width="200" height="116"></canvas></div>
       <div id="hint"><span id="info" role="status"></span></div>
       ${role === 'find' ? '<div id="reticle"></div><div id="scanner"><button id="zoom">확대</button><button id="fire" aria-keyshortcuts="C">스캔</button></div>' : ''}
-      <div id="keys">${role === 'watch' ? '' : 'WASD 이동 · '}<span id="lookHint"></span></div>
-      ${role !== 'watch' ? '<div id="stick"><div></div></div>' : ''}
+      <div id="keys">WASD 이동 · <span id="lookHint"></span></div>
+      <div id="stick"><div></div></div>
       ${
-        role === 'hide'
-          ? `<section id="ghost" hidden aria-label="유령 관전">
+        role !== 'find'
+          ? `<section id="ghost" hidden aria-label="자유 관전">
       <div><button id="ghostPrev" aria-label="이전 사람">◀</button>
       <span id="ghostName" aria-live="polite"></span>
       <button id="ghostNext" aria-label="다음 사람">▶</button></div>
       <div><button id="ghostFree" class="gold">자유 비행</button>
       <button id="ghostUp">↑ 위로</button><button id="ghostDown">↓ 아래로</button></div>
-      </section><section id="control">
+      </section>` : ''
+      }
+      ${role === 'hide' ? `<section id="control">
       <div class="rollHeader"><span id="charge"></span>${solo ? '<button id="reroll" disabled>↻ 다시 돌리기</button>' : ''}</div>
       ${props ? '' : '<div id="meter"><div></div></div>'}
       <div id="reels">${[1, 2].map((n) => '<button disabled data-move=""><span>' + n + '</span></button>').join('')}</div>
@@ -577,6 +580,7 @@ function render() {
           : ''
       }
     </section>`
+    if ($('#propTool')) $('#propTool').onclick = () => send(role === 'find' ? 'ping' : 'anchor')
     if ($('#jump')) {
       const button = $('#jump')
       button.onpointerdown = e => {
@@ -689,6 +693,20 @@ function update() {
       state.role === 'hide' && !frame.actors.some(([id]) => id === state.me)
     const jump = $('#jump')
     jump.hidden = run.hidden
+    const tool = $('#propTool')
+    if (tool) {
+      tool.hidden = run.hidden
+      run.disabled = jump.disabled = !!frame.anchored
+      const key = touchInput ? '' : 'Q '
+      if (state.role === 'find') {
+        tool.disabled = !!frame.pingWait
+        tool.textContent = key + '방향 탐색' + (frame.pingWait ? ' · ' + frame.pingWait + '초' : '')
+        $('#direction').hidden = frame.bearing == null
+      } else {
+        tool.setAttribute('aria-pressed', !!frame.anchored)
+        tool.textContent = key + (frame.anchored ? '고정 해제' : '자리 고정')
+      }
+    }
     jump.textContent = touchInput ? '↑ 점프' : 'Space 점프'
     run.classList.toggle('running', frame.running)
     run.classList.toggle('tired', frame.exhausted)
@@ -736,7 +754,7 @@ function update() {
       : '드래그 또는 J L · I K'
   let info =
     state.role === 'watch'
-      ? '탐정의 시점으로 관전 중'
+      ? '◀ ▶ 학생 보기 · 이동하면 자유 비행'
       : frame.cooldown
         ? '스캔 충전 중 · ' + frame.cooldown + '초'
         : touchInput
@@ -758,9 +776,7 @@ function update() {
     const self = frame.actors.find((a) => a[0] === state.me)
     const alive = !!self
     const acting = !!moves[self?.[3]] || self?.[3] === 'bunnyJump'
-    $('#ghost').hidden = !frame.ghost
     $('.hud strong').textContent = frame.ghost ? '유령 관전' : state.solo ? '연습 · 숨는 친구' : '숨는 친구'
-    if (frame.ghost) $('#area').textContent = ''
     info = alive ? '' : '◀ ▶ 친구 보기 · 이동하면 자유 비행'
     if (freePractice && !state.station) info = '자유 연습 · 술래와 시간 제한이 없어요.'
     const props = state.mode === 'props'
@@ -782,7 +798,7 @@ function update() {
       if (!frame.size) $('#meter div').style.width = frame.charge + '%'
       $('#calm').disabled = !frame.calm || full || frame.performing
     }
-    $('#stick').hidden = !alive && !frame.ghost
+    $('#stick').hidden = !!frame.anchored || (!alive && !frame.ghost)
   }
   if (state.station && !frame.cooldown && onLane((x - 400) / 20, (y - 274) / 20))
     info = '⚡ 이동 속도 1.5배'
@@ -798,6 +814,12 @@ function update() {
     else if (frame.found) info = frame.rescueSeconds === 3
       ? '마지막 한 명! A나 B를 3초간 밟아요!'
       : '지도 속 탈출 버튼 A나 B를 5초간 밟아 친구를 구출해요!'
+  }
+  if ($('#ghost')) $('#ghost').hidden = !frame.ghost
+  if (frame.ghost) {
+    $('#area').textContent = ''
+    if (state.mode === 'props' && state.role === 'hide')
+      info = '소품 발견! 자유 비행으로 친구들을 구경해요'
   }
   if (frame.ghost && !touchInput)
     $('#lookHint').textContent = '[ ] 친구 전환 · Q/E 높이'
