@@ -2767,12 +2767,12 @@ export function createWorld(canvas, send, sensitivity) {
     if (e.ctrlKey || e.metaKey || e.altKey) return
     if (active && !document.querySelector('dialog[open]')) {
       if (active.role === 'find' && e.code === 'KeyF' && !e.repeat) toggleZoom()
-      if (e.code === 'KeyC' || (active.role === 'hide' && e.code === 'Space')) {
+      if (active.role !== 'watch' && e.code === 'Space') {
         e.preventDefault()
         if (!e.repeat && document.querySelector('#jump:not([hidden])')) send('jump')
         return
       }
-      if (active.role === 'find' && e.code === 'Space') {
+      if (active.role === 'find' && e.code === 'KeyC') {
         e.preventDefault()
         if (!e.repeat) fire()
       }
@@ -2932,7 +2932,7 @@ export function createWorld(canvas, send, sensitivity) {
     }
     if (
       active.role === 'find' && data.rapid &&
-      (holding !== null || keys.has('Space')) &&
+      (holding !== null || keys.has('KeyC')) &&
       !document.querySelector('dialog[open]')
     )
       fire()
